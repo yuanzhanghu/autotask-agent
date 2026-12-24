@@ -67,7 +67,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 
 ### 1. autotask_new.py
 
-- Mutually exclusive group `--task STR` / `--interactive`; `--log-file` opt (defaults to 'logs.txt'); `--workdir` opt (default '.'); `--agent` opt (default 'software_developer').
+- Mutually exclusive group `--task STR` / `--interactive`; `--log-file` opt (defaults to 'logs.txt'); `--workdir` opt (default '.'); `--agent` opt (default 'task_decomposer').
 - Env: `AI_API_KEY`/`AI_MODEL_NAME` req; `AI_BASE_URL` def https://openrouter.ai/api/v1. Optional `AI_PROVIDER` for provider preference. Optional `AI_CUSTOM_HEADERS` (newline-separated 'Header: Value') to add custom HTTP headers (e.g., 'X-Title: my-app').
 - `setup_file_logging(log_file)` → `TaskOrchestrator(...)` → `run_task`/`enter_interactive`.
 - `main()` try/except: **KBInt**: interactive → log + re-`enter_interactive()`; task → log + `_cleanup()` + `exit(1)`. **Exception**: log + try `_cleanup()` + `exit(1)`.
@@ -132,6 +132,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 | web_search | mode:str ('search'/'fetch'), query:str (for search), url:str (for fetch), max_results:int (1-50, default 10) | **DDG search**: uses `ddgs.DDGS()` context manager; **URL fetch**: httpx.get with verify=False, follow_redirects=True, 30s timeout; **HTML cleaning**: removes script/style/nav/footer/header; **trunc content >8000 → 8000+'...'** | {'status','output','results_count' (search), 'url'/'content_length' (fetch), 'returncode'} |
 | sub_agent | task:str, agent_name:str, workdir:str | Creates isolated TaskOrchestrator; uses env vars (AI_API_KEY, AI_MODEL_NAME, AI_BASE_URL, AI_PROVIDER); validates required params & env vars; creates child logger | {'status','output','agent_name','task','response_length'} |
 - Tool schemas are loaded dynamically; the above tools are the default set.
+- `ToolExecutor` makes each call's `workdir` absolute before merging or running it; relative or missing values resolve against the orchestrator's workdir. `shell` returns an error if the directory does not exist.
 - Each tool's `execute` function receives a `context` dict with logger, workdir, tool_executor, shell_manager (optional).
 
 **Write‑file merging algorithm** (`_merge_write_file_calls`):
@@ -206,7 +207,7 @@ graph TD
 ## Known Issues/TODOs/Unused
 
 - Hardcoded: report `/tmp/autotask/report.md`, limits (1000k tokens, 100KB read, 300s shell timeout, 2000 shell trunc).
-- CLI options: `--workdir`, `--agent` (default 'software_developer'); `--log-file` optional.
+- CLI options: `--workdir`, `--agent` (default 'task_decomposer'); `--log-file` optional.
 - **No retries/self‑check**; max_retries unused; sync no stream.
 - `response_ids`/`load_previous_response_id`/`migrate_from_json`/`safe_quote_shell`/`get_last_assistant_text` tracked but **unused**.
 - `ddg_tools.py` **unused** (replaced by `tools/web_search.py`).

@@ -88,11 +88,10 @@ class TestShellTool(unittest.TestCase):
                 r = shell_mod.execute({'command': cmd, 'workdir': self.tmp}, self.ctx)
                 self.assertNotIn('Blocked unsafe', r.get('message', ''), f'should NOT block: {cmd}')
 
-    def test_nonexistent_workdir_falls_back_to_cwd(self):
+    def test_nonexistent_workdir_is_an_error(self):
         r = shell_mod.execute({'command': 'pwd', 'workdir': '/nonexistent/path/xyz'}, self.ctx)
-        self.assertEqual(r['status'], 'success')
-        # logger.warning should have been called
-        self.logger.warning.assert_called()
+        self.assertEqual(r['status'], 'error')
+        self.assertIn('does not exist', r['message'])
 
     def test_truncate_long_output(self):
         # 3000-char output should be truncated to last 2000 + prefix

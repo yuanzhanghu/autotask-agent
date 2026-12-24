@@ -79,6 +79,10 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         if pattern.search(cmd_str):
             return {"status": "error", "message": f"Blocked unsafe command (matched {pattern.pattern})"}
     
+    workdir = args.get("workdir", ".")
+    if not os.path.isdir(workdir):
+        return {"status": "error", "message": f"Workdir '{workdir}' does not exist; command was not run"}
+
     askpass_path = None
     env = os.environ.copy()
     try:
@@ -107,12 +111,6 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             env["SUDO_ASKPASS"] = askpass_path
             if logger:
                 logger.info(f"Executing confirmed sudo command with askpass: {cmd_str}")
-        # Check if workdir exists, if not use current directory
-        workdir = args.get("workdir", ".")
-        if not os.path.exists(workdir):
-            if logger:
-                logger.warning(f"Workdir {workdir} does not exist, using current directory")
-            workdir = os.getcwd()
         # start_new_session=True puts the child (the `sh -c` wrapper) in its own
         # process group so that, on timeout, we can SIGKILL the ENTIRE group.
         # subprocess.run/Popen on timeout only kills the direct child, leaking

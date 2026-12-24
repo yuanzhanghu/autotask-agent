@@ -175,8 +175,18 @@ class ToolExecutor:
                     other_idx += 1
 
         return result_calls, call_id_map
+    def _resolve_workdir(self, call: ToolCall) -> ToolCall:
+        """Return the call with its workdir made absolute relative to the project workdir."""
+        if not isinstance(call.args, dict) or '__error' in call.args:
+            return call
+        workdir = os.path.abspath(os.path.join(self.workdir, call.args.get('workdir') or '.'))
+        return ToolCall(id=call.id, type=call.type, args={**call.args, 'workdir': workdir})
+
     def execute_tools(self, tool_calls: List[ToolCall]) -> List[Dict[str, Any]]:
         """Execute tools sequentially, merging multiple write_file calls for the same file."""
+
+        # Relative workdirs are relative to the project, not the launch directory
+        tool_calls = [self._resolve_workdir(call) for call in tool_calls]
 
         # Merge write_file calls first
         merged_calls, call_id_map = self._merge_write_file_calls(tool_calls)

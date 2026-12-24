@@ -35,7 +35,7 @@ Run it from the repository root: tools are loaded from the relative `tools/` dir
 
 | Option | Purpose |
 |---|---|
-| `--workdir DIR` | Project directory given to the model (default: current directory). It is not enforced: the model passes a directory with each tool call, and relative ones resolve against the launch directory |
+| `--workdir DIR` | Project directory (default: current directory). Relative paths used by the model resolve against it, but it is not a sandbox: the model can still use absolute paths elsewhere |
 | `--agent NAME` | Agent to use (default: `task_decomposer`); unknown names fall back to `software_developer` |
 | `--no-thinking` | Turn off extended thinking (on by default) |
 | `--sudo` | Allow `sudo`, with a y/n confirmation for each command |
