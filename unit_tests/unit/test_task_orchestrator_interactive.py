@@ -62,6 +62,14 @@ class TestEnterInteractiveBranches(unittest.TestCase):
         self._exists_patch = patch('os.path.exists', return_value=False)
         self._exists_patch.start()
 
+    def test_interactive_note_sent_at_start_and_after_new(self):
+        orch, ai = self._make_orch()
+        with patch.object(orch, '_read_interactive_input', side_effect=['/new', SystemExit(0)]):
+            with self.assertRaises(SystemExit):
+                orch.enter_interactive()
+        contexts = [c[0][0] for c in ai.send_initial_context.call_args_list]
+        self.assertEqual(['interactive_session' in c for c in contexts], [True, True])
+
     def test_empty_message_continues(self):
         orch, ai = self._make_orch()
         with patch.object(orch, '_read_interactive_input', side_effect=['', 'real', SystemExit(0)]):

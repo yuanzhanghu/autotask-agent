@@ -1,6 +1,7 @@
 import subprocess
 import os
 import signal
+import tempfile
 import uuid
 import re
 from typing import Dict, Any
@@ -10,6 +11,9 @@ from typing import Dict, Any
 # limit forced agents into a background-`&`-then-poll workaround that left orphaned
 # pytest processes running and corrupted shared state.
 COMMAND_TIMEOUT = 900
+
+# Longer stdout/stderr keeps its start and end; the full text goes to a file.
+MAX_OUTPUT_CHARS = 10000
 
 # Commands that can destroy the filesystem or the whole user session/machine.
 # Blocked before execution. Regexes (not substrings) so e.g. `kill -9 -1` is
@@ -34,7 +38,7 @@ TOOL_SCHEMA = {
     "type": "function",
     "function": {
         "name": "shell",
-        "description": "Start a new shell and execute a command, please do not use heredoc or multiline commands or interactive commands; Note: output will be truncated, only last 2000 characters displayed; runs the command in its own process group with a 900s timeout, on timeout the whole group is killed (no orphaned children);",
+        "description": "Start a new shell and execute a command, please do not use heredoc or multiline commands or interactive commands; Note: stdout and stderr over 10000 characters each are shortened to their first and last 5000, and the full text is saved to a file named in the output; runs the command in its own process group with a 900s timeout, on timeout the whole group is killed (no orphaned children);",
         "parameters": {
             "type": "object",
             "properties": {
@@ -146,9 +150,17 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             return {"status": "error", "message": f"Command timed out ({COMMAND_TIMEOUT}); process group killed"}
 
         def truncate_output(text: str) -> str:
-            if text and len(text) > 2000:
-                return '...... truncated, only last 2000 characters displayed ......\n' + text[-2000:]
-            return text or ""
+            if not text or len(text) <= MAX_OUTPUT_CHARS:
+                return text or ""
+            half = MAX_OUTPUT_CHARS // 2
+            try:
+                with tempfile.NamedTemporaryFile('w', prefix='autotask_shell_', suffix='.log', delete=False) as f:
+                    f.write(text)
+                where = f'full output in {f.name}'
+            except OSError as e:
+                where = f'full output not saved: {e}'
+            return (f'{text[:half]}\n...... {len(text) - 2 * half} characters omitted, '
+                    f'{where} ......\n{text[-half:]}')
         output = truncate_output(stdout)
         error = truncate_output(stderr)
         return {

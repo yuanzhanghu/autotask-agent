@@ -250,6 +250,7 @@ class AIHandler:
                 "- `workdir`: your working directory.\n"
                 "- `autotask_md_global` / `autotask_md`: house rules (global + project). "
                 "Read both; the project file layers on top of the global one.\n"
+                "- `interactive_session`: how to work with the user watching. Present only in interactive mode.\n"
                 "- `skills_index`: reusable skill playbooks. To use one, read its SKILL.md body, then follow it. "
                 "If you solve something general-purpose worth reusing, write or update a SKILL.md.\n"
                 "- `memory_index`: persistent facts (user, feedback, project, reference). "

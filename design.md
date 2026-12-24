@@ -8,7 +8,7 @@ Autotask is a modular system for executing AI-driven software engineering tasks 
 - **File-based agents**: one markdown file per agent in `agents/` (shared) or `<project>/.autotask/agents/` (project-specific, wins on name collision). No database.
 - **Dynamic tool loading**: Tool schemas are loaded from modular Python files in `tools/` directory via `ToolLoader`. Each tool defines a `TOOL_SCHEMA` and `execute` function.
 - **Agent definitions**: each agent file sets its system prompt and tool list. Shipped agents: `task_decomposer` (CLI default) and `software_developer` (fallback).
-- **Safety-first tools**: shell (blacklist/300s/2000-last trunc), read_file (<100KB, line-number prefixed), write_file (batch/merge per file, full & range replacements), **plan** (kept in the transcript only).
+- **Safety-first tools**: shell (blacklist/900s/10000-char output, start and end kept), read_file (<100KB, line-number prefixed), write_file (batch/merge per file, full & range replacements), **plan** (kept in the transcript only).
 - **Batch file modifications**: write_file operations are accumulated per file and merged before execution (fulls and ranges).
 - **Context mgmt**: >1,000,000 **tokens** (provider-reported `prompt_tokens`, with a ~4 bytes/token fallback) → immediate exit with failure (no summary generated).
 - **Simplified loop**: `handle_turn` (single API) → tools → submit → ctx check → repeat; **no self-check/retries** (max_retries param unused).
@@ -97,7 +97,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool). Interactive mode uses `qu
 - Custom HTTP headers can be set via `AI_CUSTOM_HEADERS` environment variable (newline-separated 'Header: Value'), and are sent with each request. Default headers include `X-Title: autotask` and `User-Agent: autotask/1.0`.
 - `ToolCall(id, type=name, args=json.loads(arguments))` dataclass.
 - **Realtime INFO**: `=== Response ID: {id} ===` plus assistant text, reasoning content (if any), reasoning summary (if any), and tool calls list formatted as `tool_name({args})`. Example: `shell({command:'find...',workdir:'.'}), write_file(file_path='design.md'), plan({plan:'1. ...'}), read_file(file_path='...') or None`.
-- `send_initial_context(json)`: Appends system message (DEFAULT_SYSTEM_MESSAGE) with appended JSON configs. DEFAULT_SYSTEM_MESSAGE includes token optimization guidelines and note about write‑file merging. The JSON config includes agent config (filtered), workdir, and optional `autotask_md`. `high_level_experience` is omitted. The user message that carries the configs also tells the model where to save skills and memories and which frontmatter the loaders require; keep it in step with `skill_loader.py` and `memory_loader.py`.
+- `send_initial_context(json)`: Appends system message (DEFAULT_SYSTEM_MESSAGE) with appended JSON configs. DEFAULT_SYSTEM_MESSAGE includes token optimization guidelines and note about write‑file merging. The JSON config includes agent config (filtered), workdir, and optional `autotask_md`. `high_level_experience` is omitted. Interactive mode adds an `interactive_session` config (`INTERACTIVE_NOTE`) asking the model to say what it is about to do. The user message that carries the configs also tells the model where to save skills and memories and which frontmatter the loaders require; keep it in step with `skill_loader.py` and `memory_loader.py`.
 - `submit_tool_outputs`: append function_call_output (id=out_{call_id}, call_id={call_id}, output=json.dumps str). **Image input**: a tool may return a reserved `__image_parts__` list (OpenAI image_url parts); the executor pops it out of the JSON result (keeping base64 out of the text tool message) and carries it as `image_parts`, which submit_tool_outputs appends as one follow-up `user` message with list `content` so the model can view it. `view_image` is the producer. **Vision check**: TaskOrchestrator removes `view_image` for text-only models. `AIHandler.supports_images()` reads the input modalities from the provider's `/models` listing (OpenRouter `architecture.input_modalities`, OpenCode `modalities.input`); if the provider does not state them, `guess_vision_from_name()` decides (glm/deepseek assumed text-only).
 - `get_context_bytes()`: **len(json.dumps(history, ensure_ascii=False).encode('utf-8'))**.
 - `get_context_tokens()`: provider `prompt_tokens` from the last response (`last_prompt_tokens`), else `get_context_bytes()//4`. Drives the 1000k-token budget.
@@ -125,12 +125,12 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool). Interactive mode uses `qu
 
 | Tool | Params | Safety/Impl | Output/Log |
 |------|--------|-------------|------------|
-| shell | command:str, workdir:str | `subprocess.run(shell=True,cwd=workdir,timeout=300,text)` **blacklist** ('rm -rf /','mkfs','> /dev'); **trunc out/err >2000 → '...... truncated, only last 2000 characters displayed ......\\n' + last 2000 chars** | {'status','output','error','returncode'} **log_tool**: status + **last 3 lines** out/err (DEBUG full) |
+| shell | command:str, workdir:str | `subprocess.run(shell=True,cwd=workdir,timeout=900,text)` **blacklist** ('rm -rf /','mkfs','> /dev'); **out/err >10000 chars → first and last 5000, full text in a temp file named in the output** | {'status','output','error','returncode'} **log_tool**: status + **last 3 lines** out/err (DEBUG full) |
 | read_file | file_path:str, workdir:str | validate/exists/**size<100KB** → **line‑number prefixed** '   1 line\\n' | {'status','content','lines_read':N} **log_tool**: status + lines_read (DEBUG full) |
 | write_file (**batched/grouped**) | file_path:str, start_line:int (optional), end_line:int (optional), new_lines:array, workdir:str | validate/exists(range); **Group merging**: per (file_path, workdir). If any `full` action (no start_line/end_line), last `full` wins. If all `range` actions: sort by start_line, read current file, apply each range sequentially (replace lines start_idx..end_idx with new_lines). **Delta tracking** shifts subsequent indices. Merged call becomes `full` action with resulting lines. Fallback on error. | {'status','message', 'lines_written'} **log_tool**: status + lines_written |
 | plan | plan:str | Acknowledges the plan; kept in the transcript only | {'status','message':'Updated ... ({len} chars)'} |
 | shell_helper_cmd | command:str, workdir:str (ignored) | Executes command via existing interactive shell session (pexpect). Used by shell_helper_core. Output truncated 2000 chars. | same as shell output format |
-| web_search | mode:str ('search'/'fetch'), query:str (for search), url:str (for fetch), max_results:int (1-50, default 10) | **DDG search**: uses `ddgs.DDGS()` context manager; **URL fetch**: httpx.get with verify=False, follow_redirects=True, 30s timeout; **HTML cleaning**: removes script/style/nav/footer/header; **trunc content >8000 → 8000+'...'** | {'status','output','results_count' (search), 'url'/'content_length' (fetch), 'returncode'} |
+| web_search | mode:str ('search'/'fetch'), query:str (for search), url:str (for fetch), max_results:int (1-50, default 10) | **DDG search**: uses `ddgs.DDGS()` context manager with the engines in `BACKENDS` (brave and duckduckgo return unusable results in ddgs 9.16.1); **URL fetch**: httpx.get with verify=False, follow_redirects=True, 30s timeout; **HTML cleaning**: removes script/style/nav/footer/header; **trunc content >8000 → 8000+'...'** | {'status','output','results_count' (search), 'url'/'content_length' (fetch), 'returncode'} |
 | sub_agent | task:str, agent_name:str, workdir:str | Creates isolated TaskOrchestrator; uses env vars (AI_API_KEY, AI_MODEL_NAME, AI_BASE_URL, AI_PROVIDER); validates required params & env vars; creates child logger | {'status','output','agent_name','task','response_length'} |
 - Tool schemas are loaded dynamically; the above tools are the default set.
 - `ToolExecutor` makes each call's `workdir` absolute before merging or running it; relative or missing values resolve against the orchestrator's workdir. `shell` returns an error if the directory does not exist.
@@ -192,7 +192,7 @@ graph TD
 ## Tests
 
 - **unit/** : pytest mocks (test_ai_handler.py, test_logger.py, test_agent_loader.py, test_task_orchestrator.py, test_tool_executor.py, test_tool_loader.py, test_utils.py).
-- **e2e/** : mock OpenRouter/DB (test_integration.py/conftest.py).
+- **e2e/** : mock OpenRouter/DB (test_integration.py/conftest.py). Exception: test_web_search_live.py searches the real network, and skips when offline or rate-limited.
 - **root**: test_autotask.py **legacy** (old autotask.py), test_multi_expect.py, test_parser.py, test_regex.py.
 
 ## Design Strengths
@@ -207,7 +207,7 @@ graph TD
 
 ## Known Issues/TODOs/Unused
 
-- Hardcoded: report `/tmp/autotask/report.md`, limits (1000k tokens, 100KB read, 300s shell timeout, 2000 shell trunc).
+- Hardcoded: report `/tmp/autotask/report.md`, limits (1000k tokens, 100KB read, 900s shell timeout, 10000 shell output chars).
 - CLI options: `--workdir`, `--agent` (default 'task_decomposer'); `--log-file` optional.
 - **No retries/self‑check**; max_retries unused; sync no stream.
 - `response_ids`/`load_previous_response_id`/`migrate_from_json`/`safe_quote_shell`/`get_last_assistant_text` tracked but **unused**.

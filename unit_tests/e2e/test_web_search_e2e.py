@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.web_search import execute, TOOL_SCHEMA
+from tools.web_search import execute, TOOL_SCHEMA, BACKENDS
 from bs4 import BeautifulSoup
 
 
@@ -92,7 +92,7 @@ class TestWebSearchE2E:
         result = execute(args, mock_context)
         
         assert result['status'] == 'success'
-        mock_ddgs.text.assert_called_once_with('test', max_results=10)
+        mock_ddgs.text.assert_called_once_with('test', max_results=10, backend=BACKENDS)
 
     @patch('tools.web_search.httpx.get')
     def test_fetch_with_cleanup(self, mock_httpx_get, mock_context):

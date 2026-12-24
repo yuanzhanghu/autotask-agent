@@ -21,6 +21,13 @@ import os
 VISION_UNSUPPORTED_MODELS = ("glm", "deepseek")
 
 
+# Sent with the project configs in interactive mode only.
+INTERACTIVE_NOTE = (
+    "The user is watching and sees only your text and a short line per tool call. "
+    "For each user message, before your first tool call, say in one sentence what you are going to do; "
+    "say so again when you change approach."
+)
+
 INTERACTIVE_HELP = """Commands:
   /help  Show this help
   /new   Clear the conversation and start again
@@ -226,6 +233,7 @@ class TaskOrchestrator:
         # Clear history when entering interactive mode
         self.ai_handler.input_history = []
         configs = self.load_configs()
+        configs['interactive_session'] = INTERACTIVE_NOTE
         self.ai_handler.send_initial_context(json.dumps(configs, indent=2))
         # Set signal handler for SIGINT to allow interrupting tool execution
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -296,6 +304,7 @@ class TaskOrchestrator:
     def _reset_conversation(self):
         self.logger.info('Resetting conversation history.')
         configs = self.load_configs()
+        configs['interactive_session'] = INTERACTIVE_NOTE
         self.ai_handler.input_history = []
         self.ai_handler.previous_response_id = None
         self.ai_handler.last_response_id = None

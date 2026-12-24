@@ -1,5 +1,6 @@
 """Tests for tools/shell.py."""
 import os
+import re
 import sys
 import importlib.util
 import tempfile
@@ -94,11 +95,29 @@ class TestShellTool(unittest.TestCase):
         self.assertIn('does not exist', r['message'])
 
     def test_truncate_long_output(self):
-        # 3000-char output should be truncated to last 2000 + prefix
-        cmd = "python3 -c \"print('a' * 3000)\""
+        # The start and end stay visible; the full text is in the named file
+        cmd = "python3 -c \"print('START' + 'a' * 20000 + 'END')\""
+        with patch('tempfile.tempdir', self.tmp):
+            r = shell_mod.execute({'command': cmd, 'workdir': self.tmp}, self.ctx)
+        self.assertTrue(r['output'].startswith('START'))
+        self.assertTrue(r['output'].endswith('END\n'))
+        self.assertLess(len(r['output']), 10300)
+        path = re.search(r'full output in (\S+)', r['output']).group(1)
+        with open(path) as f:
+            self.assertEqual(f.read(), 'START' + 'a' * 20000 + 'END\n')
+
+    def test_unsaved_full_output_keeps_the_result(self):
+        cmd = "python3 -c \"print('START' + 'a' * 20000 + 'END')\""
+        with patch('tempfile.tempdir', os.path.join(self.tmp, 'missing')):
+            r = shell_mod.execute({'command': cmd, 'workdir': self.tmp}, self.ctx)
+        self.assertEqual((r['status'], r['returncode']), ('success', 0))
+        self.assertTrue(r['output'].startswith('START'))
+        self.assertIn('not saved', r['output'])
+
+    def test_output_at_limit_is_unchanged(self):
+        cmd = "python3 -c \"print('a' * 9999)\""
         r = shell_mod.execute({'command': cmd, 'workdir': self.tmp}, self.ctx)
-        self.assertEqual(r['status'], 'success')
-        self.assertIn('truncated', r['output'])
+        self.assertEqual(r['output'], 'a' * 9999 + '\n')
 
     def test_timeout(self):
         # NOTE: os.killpg / os.getpgid MUST be patched here. If left real, a

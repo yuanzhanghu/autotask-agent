@@ -69,7 +69,7 @@ Run it from the repository root: tools are loaded from the relative `tools/` dir
 | `--sudo` | Allow `sudo`, with a y/n confirmation for each command |
 | `--log-file PATH` | Log file (default: `logs.txt`) |
 
-Logs contain full prompts and tool output, so check them before sharing.
+Logs contain full prompts and tool output, so check them before sharing. Command output over 10,000 characters is also saved in full to `/tmp/autotask_shell_*.log`, readable only by you; these files are not removed automatically.
 
 ## Providers
 
@@ -128,7 +128,7 @@ Use the model names from the provider's own documentation.
 | `write_file` | Write a whole file or replace a line range |
 | `plan` | Record the current plan |
 | `view_image` | Show an image to a vision-capable model |
-| `web_search` | Search DuckDuckGo or fetch a page |
+| `web_search` | Search the web or fetch a page |
 | `sub_agent` | Delegate a task to another agent |
 
 To add a tool, put a file in `tools/` that exports `TOOL_SCHEMA` and `execute(args, context)`.

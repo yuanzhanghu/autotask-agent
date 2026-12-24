@@ -1,6 +1,7 @@
 openai==2.11.0
 pexpect==4.9.0
-ddgs==9.10.0
+ddgs==9.16.1
+primp==2.0.3
 beautifulsoup4==4.14.3
 httpx==0.28.1
 tiktoken==0.12.0

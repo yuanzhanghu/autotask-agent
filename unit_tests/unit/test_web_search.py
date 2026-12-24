@@ -1,4 +1,5 @@
 import unittest
+from tools import web_search
 from unittest.mock import Mock, patch, MagicMock
 import sys
 import os
@@ -53,7 +54,7 @@ class TestDdgSearch(unittest.TestCase):
         self.assertEqual(result['results_count'], 2)
         self.assertIn('Result 1', result['output'])
         self.assertIn('http://example.com/1', result['output'])
-        mock_ddgs.text.assert_called_once_with('test query', max_results=2)
+        mock_ddgs.text.assert_called_once_with('test query', max_results=2, backend=web_search.BACKENDS)
 
     @patch('tools.web_search.DDGS')
     def test_ddg_search_empty_results(self, mock_ddgs_class):

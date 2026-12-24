@@ -4,18 +4,22 @@ from bs4 import BeautifulSoup
 import httpx
 import re
 
+# Left out because ddgs 9.16.1 returns unusable results from them: brave (links are
+# relative /go/ redirects) and duckduckgo (first result is all titles merged into one).
+BACKENDS = 'yahoo,startpage,mojeek,wikipedia'
+
 TOOL_SCHEMA = {
     "type": "function",
     "function": {
         "name": "web_search",
-        "description": "Search the web using DuckDuckGo and optionally fetch page content. Supports two modes: 1) search: returns search results with titles, URLs, and snippets; 2) fetch: fetches and parses a URL, returning cleaned text content (truncated to ~8000 chars).",
+        "description": "Search the web and optionally fetch page content. Supports two modes: 1) search: returns search results with titles, URLs, and snippets; 2) fetch: fetches and parses a URL, returning cleaned text content (truncated to ~8000 chars).",
         "parameters": {
             "type": "object",
             "properties": {
                 "mode": {
                     "type": "string",
                     "enum": ["search", "fetch"],
-                    "description": "Operation mode: 'search' for DDG search, 'fetch' for URL content retrieval"
+                    "description": "Operation mode: 'search' for web search, 'fetch' for URL content retrieval"
                 },
                 "query": {
                     "type": "string",
@@ -37,10 +41,10 @@ TOOL_SCHEMA = {
 
 
 def ddg_search(query: str, max_results: int = 10) -> Dict[str, Any]:
-    """DDG search: titles, URLs, snippets."""
+    """Web search: titles, URLs, snippets."""
     try:
         with DDGS() as ddgs:
-            results = ddgs.text(query, max_results=max_results)
+            results = ddgs.text(query, max_results=max_results, backend=BACKENDS)
             formatted = []
             for r in results:
                 formatted.append(f"Title: {r['title']}\nURL: {r['href']}\nSnippet: {r['body']}\n{'-'*50}")
@@ -52,7 +56,9 @@ def ddg_search(query: str, max_results: int = 10) -> Dict[str, Any]:
                 'returncode': 0
             }
     except Exception as e:
-        return {'status': 'error', 'message': str(e), 'returncode': 1}
+        # ddgs says "No results found." for blocked requests too
+        message = f'{e} The search engines may be blocking or rate-limiting; this is not evidence that nothing exists.'
+        return {'status': 'error', 'message': message, 'returncode': 1}
 
 
 def ddg_fetch(url: str) -> Dict[str, Any]:
