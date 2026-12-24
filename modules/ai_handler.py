@@ -149,6 +149,8 @@ class AIHandler:
         self.last_prompt_tokens: int = 0
 
         self.input_history: List[Dict[str, Any]] = []
+        self._logged_messages: List[Dict[str, Any]] = []  # history at the last logged request
+        self._logged_settings: Dict[str, Any] = {}
         self.response_ids: List[str] = []
 
         # Store logger instance
@@ -195,6 +197,19 @@ class AIHandler:
         # Tools definition
         self.tools = tools if tools is not None else self.DEFAULT_TOOLS.copy()
         self.system_message = system_message if system_message is not None else self.DEFAULT_SYSTEM_MESSAGE
+
+    def _log_request(self, kwargs: Dict[str, Any]):
+        """Log what this request adds: messages not sent before, and settings
+        that changed. The full conversation would be rewritten every turn."""
+        settings = {k: v for k, v in kwargs.items() if k != "messages"}
+        entry = {k: v for k, v in settings.items() if self._logged_settings.get(k) != v}
+        seen = {id(m) for m in self._logged_messages}
+        entry["new_messages"] = [m for m in kwargs["messages"] if id(m) not in seen]
+        self._logged_messages = list(kwargs["messages"])
+        self._logged_settings = settings
+        self.logger_instance.logger.debug(
+            f"AI API Request ({len(kwargs['messages'])} messages, new ones and changed settings below):\n"
+            f"{json.dumps(entry, indent=2)}")
 
     def supports_images(self) -> Optional[bool]:
         """Whether the provider's /models listing says the model accepts images.
@@ -411,7 +426,7 @@ class AIHandler:
             kwargs["extra_body"] = extra_body
 
         if self.logger_instance:
-            self.logger_instance.logger.debug(f"AI API Request:\n{json.dumps(kwargs, indent=2)}")
+            self._log_request(kwargs)
 
         try:
             kwargs["stream"] = True
