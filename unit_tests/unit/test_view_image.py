@@ -117,7 +117,7 @@ class TestExecutorImageExtraction(unittest.TestCase):
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.tool_loader = ToolLoader(tools_dir=os.path.join(project_root, 'tools'))
         self.tool_loader.load_all_tools()
-        self.te = ToolExecutor(state_manager=None, workdir=self.temp_dir,
+        self.te = ToolExecutor(workdir=self.temp_dir,
                                tool_loader=self.tool_loader, logger_instance=test_logger)
         with open(os.path.join(self.temp_dir, 'cap.png'), 'wb') as f:
             f.write(_PNG_1x1)

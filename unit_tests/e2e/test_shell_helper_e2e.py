@@ -53,7 +53,6 @@ def test_shell_helper_e2e_flow():
     with patch('shell_helper_core.pexpect.spawn') as mock_spawn, \
          patch('shell_helper_core.ToolLoader') as mock_tool_loader_cls, \
          patch('shell_helper_core.AIHandler', return_value=mock_ai), \
-         patch('shell_helper_core.StateManager') as mock_state_cls, \
          patch('shell_helper_core.OrchestratorLogger') as mock_logger_cls, \
          patch('shell_helper_core.PexpectSessionManager.execute_command') as mock_execute:
         
@@ -82,9 +81,6 @@ def test_shell_helper_e2e_flow():
             'returncode': 0
         }
 
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state_cls.return_value = mock_state
 
         # Initialize core with mocked dependencies
         core = shell_helper_core.ShellHelperCore(
@@ -94,7 +90,6 @@ def test_shell_helper_e2e_flow():
             provider=None,
             workdir='/tmp/test',
             shell_path='/bin/bash',
-            config_db=':memory:',
             log_file='/tmp/test.log'
         )
         # Set up shell_state

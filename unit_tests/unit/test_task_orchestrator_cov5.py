@@ -10,13 +10,7 @@ class TestEnterInteractiveHistoryException(unittest.TestCase):
     """Lines 239-240: readline history handling raises -> swallowed."""
 
     def test_history_exception_is_swallowed(self):
-        with patch('modules.task_orchestrator.ToolLoader') as mock_tl_cls, \
-             patch('modules.task_orchestrator.StateManager') as mock_sm_cls:
-            mock_state = Mock()
-            mock_state.init_db = Mock()
-            mock_state.get_config = Mock(return_value={})
-            mock_state.upsert_config = Mock()
-            mock_sm_cls.return_value = mock_state
+        with patch('modules.task_orchestrator.ToolLoader') as mock_tl_cls:
             mock_tl = Mock()
             mock_tl.load_all_tools = Mock()
             mock_tl.get_tool_schemas = Mock(return_value=[])

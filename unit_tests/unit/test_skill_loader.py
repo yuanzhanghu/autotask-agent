@@ -202,7 +202,7 @@ class TestSkillLoaderCore(unittest.TestCase):
         sl = sk_mod.SkillLoader(self.tmp)
         self.assertEqual(sl.get_index_block(), "")
 
-    def test_get_index_block_with_enabled_filter(self):
+    def test_get_index_block_lists_all_skills(self):
         os.makedirs(os.path.join(self.global_root, "alpha"))
         _write(
             os.path.join(self.global_root, "alpha", "SKILL.md"),
@@ -217,12 +217,9 @@ class TestSkillLoaderCore(unittest.TestCase):
         sl.load()
         sl = sk_mod.SkillLoader(self.tmp)
         sl.load()
-        # Whitelist to alpha only.
-        block = sl.get_index_block(enabled=["alpha"])
+        block = sl.get_index_block()
         self.assertIn("alpha", block)
-        self.assertNotIn("beta", block)
-        # Whitelist that matches no loaded skill -> empty block.
-        self.assertEqual(sl.get_index_block(enabled=["nope"]), "")
+        self.assertIn("beta", block)
 
     # -- _warn ----------------------------------------------------------------
 

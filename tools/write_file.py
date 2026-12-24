@@ -67,7 +67,7 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     
     Args:
         args: dict with file_path, new_content, workdir, optional start_line, end_line
-        context: dict containing logger, state_manager, workdir, tool_executor
+        context: dict containing logger, workdir, tool_executor
     
     Returns:
         dict with status, message, lines_written

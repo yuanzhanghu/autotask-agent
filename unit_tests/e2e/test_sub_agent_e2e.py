@@ -15,7 +15,6 @@ def mock_context():
     return {
         'logger': Mock(),
         'workdir': '.',
-        'state_manager': None,
         'tool_executor': None
     }
 
@@ -93,53 +92,6 @@ class TestSubAgentE2E:
         assert call_kwargs['api_key'] == 'test_key_from_env'
         assert call_kwargs['model'] == 'gpt-4-turbo'
         assert call_kwargs['base_url'] == 'https://api.openai.com/v1'
-
-    @patch('tools.sub_agent.TaskOrchestrator')
-    def test_sub_agent_uses_shared_db_path(self, mock_orchestrator_class, mock_context):
-        """Test that sub-agent uses shared db path from environment or default."""
-        mock_orchestrator = Mock()
-        mock_orchestrator_class.return_value = mock_orchestrator
-        mock_orchestrator.ai_handler.get_last_assistant_text.return_value = "DB path test"
-        
-        # Test with default db path (no AUTOTASK_DB_PATH set)
-        with patch.dict(os.environ, {
-            'AI_API_KEY': 'test_key',
-            'AI_MODEL_NAME': 'test_model',
-        }, clear=False):
-            # Remove AUTOTASK_DB_PATH if it exists
-            env_copy = os.environ.copy()
-            if 'AUTOTASK_DB_PATH' in env_copy:
-                del env_copy['AUTOTASK_DB_PATH']
-            with patch.dict(os.environ, env_copy, clear=False):
-                args = {
-                    'task': 'Test task',
-                    'agent_name': 'test_agent',
-                    'workdir': '/tmp'
-                }
-                result = execute(args, mock_context)
-        
-        assert result['status'] == 'success'
-        call_kwargs = mock_orchestrator_class.call_args[1]
-        # Should use default ./autotask.db (relative to cwd)
-        assert call_kwargs['db_path'] == 'autotask.db'
-
-        # Test with custom AUTOTASK_DB_PATH
-        mock_orchestrator_class.reset_mock()
-        mock_orchestrator.ai_handler.get_last_assistant_text.return_value = "Custom DB path test"
-        with patch.dict(os.environ, {
-            'AI_API_KEY': 'test_key',
-            'AI_MODEL_NAME': 'test_model',
-            'AUTOTASK_DB_PATH': '/custom/path/db.db'
-        }, clear=False):
-            args = {
-                'task': 'Test task',
-                'agent_name': 'test_agent',
-                'workdir': '/tmp'
-            }
-            result = execute(args, mock_context)
-        
-        call_kwargs = mock_orchestrator_class.call_args[1]
-        assert call_kwargs['db_path'] == '/custom/path/db.db'
 
     def test_validation_missing_task(self, mock_context):
         """Test validation: task is required."""

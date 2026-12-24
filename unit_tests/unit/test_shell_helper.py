@@ -190,11 +190,10 @@ class TestShellHelperCore(unittest.TestCase):
         
     @patch('shell_helper_core.ToolLoader')
     @patch('shell_helper_core.OrchestratorLogger')
-    @patch('shell_helper_core.StateManager')
     @patch('shell_helper_core.AIHandler')
     @patch('shell_helper_core.PexpectSessionManager')
     @patch('shell_helper_core.ToolExecutor')
-    def test_init(self, mock_executor, mock_session, mock_ai, mock_state, mock_logger, mock_tool_loader):
+    def test_init(self, mock_executor, mock_session, mock_ai, mock_logger, mock_tool_loader):
         # Setup mock tool loader
         mock_tool_instance = Mock()
         mock_tool_instance.load_all_tools = Mock()
@@ -212,12 +211,10 @@ class TestShellHelperCore(unittest.TestCase):
             provider=None,
             workdir=self.temp_dir,
             shell_path='/bin/bash',
-            config_db=':memory:',
             log_file='/tmp/test.log'
         )
         mock_logger.assert_called_once_with(name='shell_helper', log_file='/tmp/test.log')
         mock_ai.assert_called_once()
-        mock_state.assert_called_once_with(':memory:')
         mock_session.assert_called_once_with('/bin/bash', self.temp_dir)
         mock_tool_loader.assert_called_once_with(tools_dir='tools')
         mock_tool_instance.load_all_tools.assert_called_once()

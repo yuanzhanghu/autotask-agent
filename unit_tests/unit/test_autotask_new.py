@@ -33,14 +33,13 @@ class TestParseArgs(unittest.TestCase):
     def test_parse_all_flags(self):
         with patch.object(sys, 'argv', ['autotask_new.py', '--task', 'x',
                                         '--workdir', '/tmp', '--agent', 'foo',
-                                        '--db', 'x.db', '--sudo', '--thinking',
+                                        '--sudo', '--thinking',
                                         '--log-file', 'l.log']):
             a = autotask_new.parse_args()
         self.assertTrue(a.sudo)
         self.assertTrue(a.thinking)
         self.assertEqual(a.workdir, '/tmp')
         self.assertEqual(a.agent, 'foo')
-        self.assertEqual(a.db, 'x.db')
 
 
 class TestMain(unittest.TestCase):

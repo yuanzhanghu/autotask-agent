@@ -1,4 +1,4 @@
-"""Tests for top-level utility scripts: cat_hash, db_query, token_estimate, shell_helper, sub_agent."""
+"""Tests for top-level utility scripts: cat_hash, token_estimate, shell_helper, sub_agent."""
 import hashlib
 import os
 import runpy
@@ -174,41 +174,6 @@ class TestCatHash(unittest.TestCase):
         with patch.object(sys, 'argv', ['cat_hash.py', '/no/such/file/xyz']):
             runpy.run_path(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'cat_hash.py'),
                            run_name='__main__')
-
-
-# ----------------------------- db_query.py -----------------------------------
-
-class TestDbQuery(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.db = os.path.join(self.tmp, 'test.db')
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def _project_root(self):
-        return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-    def test_db_query_with_configs_data(self):
-        # Create the db with some data
-        from modules.state_manager import StateManager
-        sm = StateManager(self.db)
-        sm.init_db()
-        sm.upsert_config('agents', {'a': {'tools': ['shell']}})
-        sm.close()
-        with patch.object(sys, 'argv', ['db_query.py', self.db]):
-            runpy.run_path(os.path.join(self._project_root(), 'db_query.py'), run_name='__main__')
-
-    def test_db_query_with_empty(self):
-        from modules.state_manager import StateManager
-        sm = StateManager(self.db); sm.init_db(); sm.close()
-        with patch.object(sys, 'argv', ['db_query.py', self.db]):
-            runpy.run_path(os.path.join(self._project_root(), 'db_query.py'), run_name='__main__')
-
-    def test_db_query_missing_db_exits(self):
-        with patch.object(sys, 'argv', ['db_query.py', '/no/such/db/xyz']):
-            with self.assertRaises(SystemExit):
-                runpy.run_path(os.path.join(self._project_root(), 'db_query.py'), run_name='__main__')
 
 
 # ----------------------------- token_estimate.py ----------------------------

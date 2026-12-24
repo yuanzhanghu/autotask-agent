@@ -4,7 +4,7 @@ orchestrator injects into the model's initial context. Bodies are not loaded
 here — the model reads them on demand via read_file."""
 import os
 import re
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 
 SKILL_FILENAME = "SKILL.md"
@@ -49,24 +49,17 @@ class SkillLoader:
         self._scan(self.project_root, scope="project")
         return self.skills
 
-    def get_index_block(self, enabled: Optional[List[str]] = None) -> str:
-        """Return the index block. If `enabled` is a non-empty list, only
-        skills whose name is in that list are included; otherwise all
-        loaded skills appear."""
+    def get_index_block(self) -> str:
+        """Return the index block listing all loaded skills."""
         if not self.skills:
             return ""
-        name_filter = set(enabled) if enabled else None
         lines = ["Available skills (read the SKILL.md body to use one):"]
-        included = 0
         for name in sorted(self.skills):
-            if name_filter is not None and name not in name_filter:
-                continue
             entry = self.skills[name]
             lines.append(
                 f"- {name} [{entry['scope']}] — {entry['description']}  ({entry['path']})"
             )
-            included += 1
-        return "\n".join(lines) if included else ""
+        return "\n".join(lines)
 
     def _scan(self, root: str, scope: str):
         if not os.path.isdir(root):

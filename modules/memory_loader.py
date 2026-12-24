@@ -4,7 +4,7 @@ the orchestrator injects into the model's initial context. Memory bodies are
 loaded by the model on demand via read_file."""
 import os
 import re
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 
 MEMORY_GLOB_EXT = ".md"
@@ -48,23 +48,17 @@ class MemoryLoader:
         self._scan(self.project_root, scope="project")
         return self.memories
 
-    def get_index_block(self, types: Optional[List[str]] = None) -> str:
-        """Return the index block. If `types` is a non-empty list, only entries
-        whose `type` is in that list are included; otherwise all entries appear."""
+    def get_index_block(self) -> str:
+        """Return the index block listing all loaded entries."""
         if not self.memories:
             return ""
-        type_filter = set(types) if types else None
         lines = ["Memory (read body to use):"]
-        included = 0
         for name in sorted(self.memories):
             entry = self.memories[name]
-            if type_filter is not None and entry["type"] not in type_filter:
-                continue
             lines.append(
                 f"- {name} [{entry['type']}, {entry['scope']}] — {entry['description']}  ({entry['path']})"
             )
-            included += 1
-        return "\n".join(lines) if included else ""
+        return "\n".join(lines)
 
     def _scan(self, root: str, scope: str):
         if not os.path.isdir(root):

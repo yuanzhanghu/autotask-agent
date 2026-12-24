@@ -455,7 +455,6 @@ class TestShellHelperCoreLoops(unittest.TestCase):
         with patch('shell_helper_core.OrchestratorLogger'), \
              patch('shell_helper_core.ToolLoader') as tl_cls, \
              patch('shell_helper_core.AIHandler'), \
-             patch('shell_helper_core.StateManager'), \
              patch('shell_helper_core.PexpectSessionManager') as psm_cls, \
              patch('shell_helper_core.ToolExecutor'):
             tl = MagicMock()
@@ -463,20 +462,19 @@ class TestShellHelperCoreLoops(unittest.TestCase):
             tl.get_tool_schemas = MagicMock(return_value=[])
             tl_cls.return_value = tl
             psm_cls.return_value = MagicMock()
-            return ShellHelperCore('k', 'm', 'http://x', None, self.tmp, '/bin/bash', ':memory:', '/tmp/l.log')
+            return ShellHelperCore('k', 'm', 'http://x', None, self.tmp, '/bin/bash', '/tmp/l.log')
 
     def test_init_load_tools_failure_raises(self):
         with patch('shell_helper_core.OrchestratorLogger'), \
              patch('shell_helper_core.ToolLoader') as tl_cls, \
              patch('shell_helper_core.AIHandler'), \
-             patch('shell_helper_core.StateManager'), \
              patch('shell_helper_core.PexpectSessionManager'), \
              patch('shell_helper_core.ToolExecutor'):
             tl = MagicMock()
             tl.load_all_tools.side_effect = RuntimeError('no tools')
             tl_cls.return_value = tl
             with self.assertRaises(RuntimeError):
-                ShellHelperCore('k', 'm', 'http://x', None, self.tmp, '/bin/bash', ':memory:', '/tmp/l.log')
+                ShellHelperCore('k', 'm', 'http://x', None, self.tmp, '/bin/bash', '/tmp/l.log')
 
     def test_start_calls_main_loop(self):
         core = self._make_core()
@@ -577,10 +575,8 @@ class TestShellHelperCoreLoops(unittest.TestCase):
     def test_cleanup(self):
         core = self._make_core()
         core.shell_mgr.cleanup = MagicMock()
-        core.state_mgr.close = MagicMock()
         core.cleanup()
         core.shell_mgr.cleanup.assert_called()
-        core.state_mgr.close.assert_called()
 
 
 if __name__ == '__main__':

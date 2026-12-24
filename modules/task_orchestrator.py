@@ -4,7 +4,7 @@ import json
 from typing import Dict, Any, Optional, List
 from modules.ai_handler import AIHandler, ToolCall, CONTEXT_BUDGET_TOKENS
 from modules.tool_executor import ToolExecutor
-from modules.state_manager import StateManager
+from modules.agent_loader import load_agent
 from modules.tool_loader import ToolLoader
 from modules.skill_loader import SkillLoader
 from modules.memory_loader import MemoryLoader
@@ -26,7 +26,7 @@ def model_supports_vision(model: str) -> bool:
 
 
 class TaskOrchestrator:
-    def __init__(self, api_key: str, model: str, base_url: str, db_path: Optional[str] = None, provider: Optional[str] = None, workdir: str = '.', agent: str = 'software_developer', logger_instance: Optional[OrchestratorLogger] = None, log_file: Optional[str] = None, sudo_enabled: bool = False, sudo_password: Optional[str] = None, thinking_enabled: bool = False):
+    def __init__(self, api_key: str, model: str, base_url: str, provider: Optional[str] = None, workdir: str = '.', agent: str = 'software_developer', logger_instance: Optional[OrchestratorLogger] = None, log_file: Optional[str] = None, sudo_enabled: bool = False, sudo_password: Optional[str] = None, thinking_enabled: bool = False):
         # Initialize logger - either use provided instance or create new one
         if logger_instance is not None:
             self.logger = logger_instance
@@ -35,13 +35,9 @@ class TaskOrchestrator:
             logger_name = f"{agent}_{id(self)}"  # Unique name per orchestrator
             self.logger = OrchestratorLogger(name=logger_name, log_file=log_file)
         
-        # Initialize state manager (db_path from env var if not provided)
-        self.state_manager = StateManager(db_path)
-        self.state_manager.init_db()
         self.workdir = workdir
         self.agent_name = agent
         self.logger.info(f"Working directory: {self.workdir}")
-        self.logger.info(f"Database file: {self.state_manager.db_path}")
         
         # Load tool files
         self.tool_loader = ToolLoader()
@@ -50,35 +46,17 @@ class TaskOrchestrator:
         except Exception as e:
             self.logger.warning(f"Failed to load tools: {e}")
         
-        # Get agent configuration.
-        # Defensive: distinguish between "no agents key in DB" (fresh DB, safe
-        # to bootstrap) and "agents key exists but software_developer missing".
-        # An earlier bug overwrote a multi-agent registry after a corrupted
-        # read returned an empty dict — we now only bootstrap when get_config
-        # returns None (truly missing), and merge non-destructively otherwise.
-        agents_raw = self.state_manager.get_config("agents")
-        default_dev = {
-            "system_prompt": AIHandler.DEFAULT_SYSTEM_MESSAGE,
-            "enabled_tools": ["shell", "write_file", "read_file", "plan", "view_image"],
-        }
-        if agents_raw is None:
-            agents_config = {"software_developer": default_dev}
-            self.state_manager.upsert_config("agents", agents_config)
-        elif "software_developer" not in agents_raw:
-            agents_config = dict(agents_raw)
-            agents_config["software_developer"] = default_dev
-            self.state_manager.upsert_config("agents", agents_config)
-        else:
-            agents_config = agents_raw
-        
-        # Determine which agent config to use; fallback to software_developer if requested agent not found
-        if self.agent_name not in agents_config:
-            self.logger.warning(f"Agent '{self.agent_name}' not found in config, falling back to 'software_developer'")
+        # Load the agent definition; fall back to software_developer if not found
+        self.agent = load_agent(self.agent_name, self.workdir)
+        if self.agent is None:
+            self.logger.warning(f"Agent '{self.agent_name}' not found, falling back to 'software_developer'")
             self.agent_name = "software_developer"
-        agent_config = agents_config.get(self.agent_name, {})
-        enabled_tools = agent_config.get("enabled_tools", [])
-        self.logger.info(f"Using agent '{self.agent_name}' with enabled tools: {enabled_tools}")
-        system_prompt = agent_config.get("system_prompt", AIHandler.DEFAULT_SYSTEM_MESSAGE)
+            self.agent = load_agent(self.agent_name, self.workdir)
+            if self.agent is None:
+                raise FileNotFoundError("No definition found for agent 'software_developer'")
+        enabled_tools = self.agent["enabled_tools"]
+        self.logger.info(f"Using agent '{self.agent_name}' from {self.agent['path']} with enabled tools: {enabled_tools}")
+        system_prompt = self.agent["system_prompt"]
         
         # Get tool schemas for enabled tools
         tool_schemas = self.tool_loader.get_tool_schemas(enabled_tools)
@@ -96,8 +74,7 @@ class TaskOrchestrator:
                                     tools=tool_schemas, system_message=system_prompt, logger_instance=self.logger,
                                     thinking_enabled=thinking_enabled)
         # Create ToolExecutor with tool_loader and workdir
-        self.tool_executor = ToolExecutor(state_manager=self.state_manager,
-                                          tool_loader=self.tool_loader,
+        self.tool_executor = ToolExecutor(tool_loader=self.tool_loader,
                                           workdir=self.workdir,
                                           logger_instance=self.logger,
                                           sudo_enabled=sudo_enabled,
@@ -106,13 +83,6 @@ class TaskOrchestrator:
         self.interrupted = False
 
     def load_configs(self) -> Dict[str, Any]:
-        # Retrieve agent config for logging and to read filter lists
-        agents_config = self.state_manager.get_config('agents') or {}
-        agent_config = agents_config.get(self.agent_name, {})
-        enabled_tools = agent_config.get('enabled_tools', [])
-        enabled_skills = agent_config.get('enabled_skills') or None
-        enabled_memory_types = agent_config.get('enabled_memory_types') or None
-        
         configs = {}
         # Add workdir
         configs['workdir'] = self.workdir
@@ -140,26 +110,24 @@ class TaskOrchestrator:
             except Exception as e:
                 self.logger.warning(f"Failed to read AUTOTASK.md: {e}")
         # Skills index (global + project layered, project wins on collision).
-        # If the agent declares enabled_skills, only those names appear.
         try:
             skill_loader = SkillLoader(self.workdir, logger=self.logger)
             skill_loader.load()
-            idx = skill_loader.get_index_block(enabled=enabled_skills)
+            idx = skill_loader.get_index_block()
             if idx:
                 configs['skills_index'] = idx
         except Exception as e:
             self.logger.warning(f"Failed to load skills: {e}")
-        # Memory index (same layering). If the agent declares
-        # enabled_memory_types, only those types appear.
+        # Memory index (same layering).
         try:
             memory_loader = MemoryLoader(self.workdir, logger=self.logger)
             memory_loader.load()
-            mem_idx = memory_loader.get_index_block(types=enabled_memory_types)
+            mem_idx = memory_loader.get_index_block()
             if mem_idx:
                 configs['memory_index'] = mem_idx
         except Exception as e:
             self.logger.warning(f"Failed to load memory: {e}")
-        self.logger.info(f"Loaded config: agent '{self.agent_name}' enabled_tools: {enabled_tools}, workdir: {configs['workdir']}, autotask_md present: {'autotask_md' in configs}")
+        self.logger.info(f"Loaded config: agent '{self.agent_name}' enabled_tools: {self.agent['enabled_tools']}, workdir: {configs['workdir']}, autotask_md present: {'autotask_md' in configs}")
         return configs
 
     def run_task(self, task_description: str):
@@ -196,11 +164,6 @@ class TaskOrchestrator:
         raise KeyboardInterrupt()
 
     def _cleanup(self, success: bool = False):
-        # last_response_id is no longer persisted to disk. It was needed by the
-        # old Responses-API path (v2.0.x) which sent previous_response_id back.
-        # The current Chat-Completions path never reads it, so every persist
-        # was a dead write that also risked clobbering 'agents' on crash.
-        self.state_manager.close()
         self.ai_handler.export_thread_to_report()
         log_task_end(success, self.logger)
 

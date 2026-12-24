@@ -26,24 +26,16 @@ class TestPlanTool(unittest.TestCase):
         self.assertEqual(s['function']['name'], 'plan')
         self.assertIn('plan', s['function']['parameters']['required'])
 
-    def test_returns_success_with_state_manager(self):
-        state = Mock()
-        r = plan_mod.execute({'plan': '1. step'}, {'state_manager': state, 'logger': Mock()})
-        self.assertEqual(r['status'], 'success')
-        # No DB writes — the plan tool is a pure acknowledgement now.
-        state.upsert_config.assert_not_called()
-        state.get_config.assert_not_called()
-
-    def test_returns_success_without_state_manager(self):
-        r = plan_mod.execute({'plan': 'x'}, {'state_manager': None, 'logger': Mock()})
+    def test_returns_success(self):
+        r = plan_mod.execute({'plan': 'x'}, {'logger': Mock()})
         self.assertEqual(r['status'], 'success')
 
     def test_no_logger_ok(self):
-        r = plan_mod.execute({'plan': 'x'}, {'state_manager': None, 'logger': None})
+        r = plan_mod.execute({'plan': 'x'}, {'logger': None})
         self.assertEqual(r['status'], 'success')
 
     def test_default_empty_plan(self):
-        r = plan_mod.execute({}, {'state_manager': None, 'logger': None})
+        r = plan_mod.execute({}, {'logger': None})
         self.assertEqual(r['status'], 'success')
         self.assertIn('0 chars', r['message'])
 

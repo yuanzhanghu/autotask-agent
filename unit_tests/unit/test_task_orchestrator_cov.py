@@ -16,14 +16,8 @@ class TestLoadConfigsExceptionPaths(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_skill_loader_exception_warns(self, mock_state_cls, mock_tool_loader_cls):
+    def test_skill_loader_exception_warns(self, mock_tool_loader_cls):
         """Lines 130-131: SkillLoader.load() raises -> orchestrator warns and continues."""
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])
@@ -45,14 +39,8 @@ class TestLoadConfigsExceptionPaths(unittest.TestCase):
             logger.warning.assert_called()
 
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_memory_loader_exception_warns(self, mock_state_cls, mock_tool_loader_cls):
+    def test_memory_loader_exception_warns(self, mock_tool_loader_cls):
         """Lines 139-141: MemoryLoader.load() raises -> orchestrator warns and continues."""
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])
@@ -76,14 +64,8 @@ class TestLoadConfigsExceptionPaths(unittest.TestCase):
 
 class TestReadInteractiveInput(unittest.TestCase):
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_read_interactive_input_eof(self, mock_state_cls, mock_tool_loader_cls):
+    def test_read_interactive_input_eof(self, mock_tool_loader_cls):
         """Lines 282-290: EOFError on input -> sys.exit(0)."""
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])
@@ -99,14 +81,8 @@ class TestReadInteractiveInput(unittest.TestCase):
                     orch._read_interactive_input('> ')
 
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_read_interactive_input_keyboard_interrupt(self, mock_state_cls, mock_tool_loader_cls):
+    def test_read_interactive_input_keyboard_interrupt(self, mock_tool_loader_cls):
         """Lines 282-290: KeyboardInterrupt on input -> returns None."""
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])
@@ -121,14 +97,8 @@ class TestReadInteractiveInput(unittest.TestCase):
                 self.assertIsNone(orch._read_interactive_input('> '))
 
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_read_interactive_input_esc_returns_none(self, mock_state_cls, mock_tool_loader_cls):
+    def test_read_interactive_input_esc_returns_none(self, mock_tool_loader_cls):
         """ESC key (\\x1b) on input -> returns None."""
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])

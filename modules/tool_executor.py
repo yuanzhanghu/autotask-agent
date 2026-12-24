@@ -8,8 +8,7 @@ from modules.utils import summarize_tool_call
 
 
 class ToolExecutor:
-    def __init__(self, state_manager=None, workdir: str = '.', tool_loader=None, logger_instance: Optional[OrchestratorLogger] = None, sudo_enabled: bool = False, sudo_password: Optional[str] = None):
-        self.state_manager = state_manager
+    def __init__(self, workdir: str = '.', tool_loader=None, logger_instance: Optional[OrchestratorLogger] = None, sudo_enabled: bool = False, sudo_password: Optional[str] = None):
         self.workdir = workdir
         # Sudo settings
         self.sudo_enabled = sudo_enabled
@@ -189,7 +188,6 @@ class ToolExecutor:
                 # Prepare context for tool execution
                 context = {
                     'logger': self.logger,
-                    'state_manager': self.state_manager,
                     'workdir': self.workdir,
                     'tool_executor': self,
                     'sudo_enabled': self.sudo_enabled,

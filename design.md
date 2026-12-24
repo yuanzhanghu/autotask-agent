@@ -5,10 +5,10 @@
 Autotask is a modular system for executing AI-driven software engineering tasks using OpenRouter `/responses` API (sync, no stream). Key features:
 
 - **Fresh conversation chains per task** (`previous_response_id` is tracked but not sent to avoid context bloat).
-- **Persistent SQLite configs** (default `~/autotask.db`, configurable via `AUTOTASK_DB_PATH` env var): `agents`, `high_level_experience` (other experience), `plan` (via tool), `last_response_id`.
+- **File-based agents**: one markdown file per agent in `agents/` (shared) or `<project>/.autotask/agents/` (project-specific, wins on name collision). No database.
 - **Dynamic tool loading**: Tool schemas are loaded from modular Python files in `tools/` directory via `ToolLoader`. Each tool defines a `TOOL_SCHEMA` and `execute` function.
-- **Agent configuration**: The `agents` config includes per-agent `system_prompt` and `enabled_tools`. Default agent `software_developer` includes shell, write_file, read_file, plan, view_image.
-- **Safety-first tools**: shell (blacklist/300s/2000-last trunc), read_file (<100KB, line-number prefixed), write_file (batch/merge per file, full & range replacements), **plan** (logs but currently stores empty string in DB; plan content not persisted).
+- **Agent definitions**: each agent file sets its system prompt and tool list. Shipped agents: `task_decomposer` (CLI default) and `software_developer` (fallback).
+- **Safety-first tools**: shell (blacklist/300s/2000-last trunc), read_file (<100KB, line-number prefixed), write_file (batch/merge per file, full & range replacements), **plan** (kept in the transcript only).
 - **Batch file modifications**: write_file operations are accumulated per file and merged before execution (fulls and ranges).
 - **Context mgmt**: >1,000,000 **tokens** (provider-reported `prompt_tokens`, with a ~4 bytes/token fallback) → immediate exit with failure (no summary generated).
 - **Simplified loop**: `handle_turn` (single API) → tools → submit → ctx check → repeat; **no self-check/retries** (max_retries param unused).
@@ -22,13 +22,13 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 
 ```
 .
-├── autotask_new.py          # CLI: mutually excl. `--task STR` / `--interactive`; `--log-file` opt ('logs.txt' def); `--workdir` opt (default '.'); `--agent` opt (default 'software_developer'). Env `AI_API_KEY`/`AI_MODEL_NAME` req, `AI_BASE_URL` def. Optional `AI_PROVIDER`. main(): logging → TaskOrchestrator → run_task/enter_interactive. KBInt/Exception → _cleanup (interactive stays). Database path from `AUTOTASK_DB_PATH` env var (default `~/autotask.db`).
+├── autotask_new.py          # CLI: mutually excl. `--task STR` / `--interactive`; `--log-file` opt ('logs.txt' def); `--workdir` opt (default '.'); `--agent` opt (default 'task_decomposer'). Env `AI_API_KEY`/`AI_MODEL_NAME` req, `AI_BASE_URL` def. Optional `AI_PROVIDER`. main(): logging → TaskOrchestrator → run_task/enter_interactive. KBInt/Exception → _cleanup (interactive stays).
 ├── cat_hash.py             # Hash utility: md5(fullpath+linenum)[:6] **unique/file-stable**; get_hash_line_list(hashes,lines), strip_hash_prefixes, display_file_with_hashes, validate_hash_range etc. CLI mode. (Currently not used by main tool flow.)
 ├── modules/
 │   ├── __init__.py     # empty
 │   ├── ai_handler.py   # /responses, ToolCall dataclass, realtime log/export MD, get_context_bytes precise, sys policy+configs JSON (exact).
 │   ├── logger.py       # Console INFO+/File DEBUG+; `OrchestratorLogger` class for per-instance logging; log_task/tool/api/error (task_end success bool; tool shell/read last-3-lines).
-│   ├── state_manager.py # SQLite configs(key,value_json); upsert/get agents/experience/last_id{'id'}; init_db/close/migrate_from_json; db_path from `AUTOTASK_DB_PATH` env var.
+│   ├── agent_loader.py  # load_agent(name, workdir): parses agents/<name>.md (frontmatter name/tools + system prompt)
 │   ├── task_orchestrator.py # Orchestrates loops; per-instance logger; handle_turn simple; ctx check; _reset_conversation; readline interactive (ESC=\\x1b).
 │   ├── tool_executor.py # **Batch write_file first** (per file_path+workdir); shell/read/plan; safety/validate/trunc. Uses ToolLoader; accepts logger_instance.
 │   ├── tool_loader.py   # Dynamic tool loading: scans tools/ directory, loads TOOL_SCHEMA and execute functions.
@@ -42,7 +42,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 │   ├── shell_helper_cmd.py # Specialized tool for interactive shell sessions (used by shell_helper_core).
 │   ├── web_search.py       # Web search/fetch tool: DDG search and URL content retrieval (trunc ~8k).
 │   ├── view_image.py       # Image input: encodes a local image (or http(s)/data URL) into an image_url part so the model can view it (captcha/screenshot). Needs a vision-capable model.
-│   └── sub_agent.py        # Sub-agent tool: creates isolated TaskOrchestrator with temp DB; uses `AUTOTASK_DB_PATH` env var; creates child logger.
+│   └── sub_agent.py        # Sub-agent tool: creates isolated TaskOrchestrator; creates child logger.
 ├── unit_tests/
 │   ├── __init__.py
 │   ├── test_autotask.py     # **Legacy**: old autotask.py tests
@@ -52,7 +52,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 │   ├── unit/
 │   │   ├── test_ai_handler.py      # AIHandler unit tests
 │   │   ├── test_logger.py          # Logger unit tests
-│   │   ├── test_state_manager.py   # StateManager unit tests
+│   │   ├── test_agent_loader.py    # Agent file loading tests
 │   │   ├── test_task_orchestrator.py # TaskOrchestrator unit tests
 │   │   ├── test_tool_executor.py   # ToolExecutor unit tests
 │   │   ├── test_tool_loader.py     # ToolLoader unit tests
@@ -62,7 +62,6 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 │       ├── conftest.py        # pytest fixtures
 │       ├── test_integration.py # Integration tests with mocks
 │       └── test_web_search_e2e.py # WebSearch tool e2e tests
-└── ~/autotask.db            # Generated SQLite (default location, configurable via AUTOTASK_DB_PATH).
 
 ## Core Components
 
@@ -70,17 +69,16 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 
 - Mutually exclusive group `--task STR` / `--interactive`; `--log-file` opt (defaults to 'logs.txt'); `--workdir` opt (default '.'); `--agent` opt (default 'software_developer').
 - Env: `AI_API_KEY`/`AI_MODEL_NAME` req; `AI_BASE_URL` def https://openrouter.ai/api/v1. Optional `AI_PROVIDER` for provider preference. Optional `AI_CUSTOM_HEADERS` (newline-separated 'Header: Value') to add custom HTTP headers (e.g., 'X-Title: my-app').
-- `setup_file_logging(log_file)` → `TaskOrchestrator(...)` (db='~/autotask.db') → `run_task`/`enter_interactive`.
+- `setup_file_logging(log_file)` → `TaskOrchestrator(...)` → `run_task`/`enter_interactive`.
 - `main()` try/except: **KBInt**: interactive → log + re-`enter_interactive()`; task → log + `_cleanup()` + `exit(1)`. **Exception**: log + try `_cleanup()` + `exit(1)`.
 
 ### 2. TaskOrchestrator (task_orchestrator.py)
 
-- Composes AIHandler/StateManager.init_db/ToolExecutor; `load_configs()` → sys ctx.
+- Composes AIHandler/ToolExecutor; `load_configs()` → sys ctx.
 - **Per-instance logger**: Each orchestrator creates its own `OrchestratorLogger` instance (or accepts one via constructor). Sub-agents create child loggers.
-- **Agent‑based configuration**: On init, loads `agents` config from DB; ensures default `software_developer` agent with default system prompt and enabled tools (`shell`, `write_file`, `read_file`, `plan`, `view_image`). Agent selection via `--agent` CLI argument (default `software_developer`).
+- **Agent definition**: `load_agent()` reads the agent named by `--agent` (CLI default `task_decomposer`); an unknown name falls back to `software_developer` with a warning; a malformed file raises `ValueError`.
 - **Dynamic tool loading**: Creates `ToolLoader` instance, loads all tools from `tools/` directory, filters by `enabled_tools` list, passes schemas to AIHandler and loader to ToolExecutor.
-- **Database path**: From `AUTOTASK_DB_PATH` env var (default `~/autotask.db`), or explicitly passed to constructor.
-- `load_configs()`: Returns dict with agent config (filtered to exclude `system_prompt`), `workdir`, and optional `autotask_md` (if `AUTOTASK.md` exists in workdir). This dict is JSON‑serialized and sent as initial context.
+- `load_configs()`: Returns dict with `workdir` and optional `autotask_md` (if `AUTOTASK.md` exists in workdir). This dict is JSON‑serialized and sent as initial context.
 - `run_task(task)`: SIGINT handler (set interrupted=True); `log_task_start`; `send_initial_context(configs)`; `tool_calls=handle_turn(task)` → **while tool_calls & !interrupted**: exec tools → submit → ctx_tokens log → **>1,000,000 tokens?** immediate exit with failure (no summary) → `_cleanup(False)` + `exit(0)` → else `handle_turn('')`. **Post-loop: `_cleanup(success=not interrupted)`** (save ID/close/export/log_task_end). If any exception occurs, it is caught by outer `main()` which calls `_cleanup` before exit.
 - `enter_interactive()`: print 'Interactive mode:'; readline history `.autotask_history`; **same init/loop/ctx mgmt** (conclusion + 'next steps'). **ESC/\\x1b/KBInt → None → `_reset_conversation()`** (history=[], prev/last_id=None, re‑send ctx). No task_start/end/export. On context limit, `_cleanup()` (no argument, default `success=False`) and exit.
 - `_cleanup(success=False)`: **if last_id** save; `close()`; `export_thread_to_report()`; `log_task_end(success)`.
@@ -105,10 +103,11 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 - `export_thread_to_report('/tmp/autotask/report.md')`: history from oldest to newest → ## ROLE\n{content/[no content]/name(args)/output} ---; makedirs.
 - `get_last_assistant_text()`: Returns last assistant message text (currently unused).
 
-### 5. StateManager (state_manager.py)
+### 5. Agent files (agent_loader.py)
 
-- `configs(key TEXT PK, value_json TEXT)`: upsert/get **agents/high_level_experience** ({} def)/**last_response_id** {'id':str}; init_db/close/ensure_open/reconnect.
-- `migrate_from_json(json_path)`: Migrate from JSON file to SQLite (agents, high_level_experience).
+- `agents/<name>.md`: frontmatter `name` (must match the file name) and `tools` (comma-separated), then the system prompt.
+- Lookup order: nearest `.autotask/agents/` walking up from the workdir, then the repository's `agents/`.
+- Names are restricted to `[a-z0-9_-]`, so a model-supplied sub-agent name cannot escape these directories.
 
 ### 6. ToolLoader (tool_loader.py)
 
@@ -116,24 +115,24 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 - Each tool module must define `TOOL_SCHEMA` (OpenAI‑style function schema) and `execute(args, context)` function.
 - `load_all_tools()`: Imports each module, stores `{'schema': TOOL_SCHEMA, 'execute': execute}` in registry.
 - `get_tool_schemas(enabled_names)`: Returns list of schemas for enabled tool names (default all).
-- `execute_tool(name, args, context)`: Calls the tool's execute function with `args` and `context` dict (logger, state_manager, workdir, tool_executor, shell_manager).
+- `execute_tool(name, args, context)`: Calls the tool's execute function with `args` and `context` dict (logger, workdir, tool_executor, shell_manager).
 - Used by `ToolExecutor` and `shell_helper_core` (optional).
 
 ### 7. ToolExecutor (tool_executor.py) & Tools
 
-**Batch: write_file groups first (per file_path+workdir), then shell/read/plan original order.** Uses line numbers (not hash‑based); validate_file_path. Tool execution is delegated to `ToolLoader.execute_tool`, which calls the appropriate tool's `execute` function with a context dict (logger, state_manager, workdir, tool_executor, shell_manager). The following table describes the default tool set.
+**Batch: write_file groups first (per file_path+workdir), then shell/read/plan original order.** Uses line numbers (not hash‑based); validate_file_path. Tool execution is delegated to `ToolLoader.execute_tool`, which calls the appropriate tool's `execute` function with a context dict (logger, workdir, tool_executor, shell_manager). The following table describes the default tool set.
 
 | Tool | Params | Safety/Impl | Output/Log |
 |------|--------|-------------|------------|
 | shell | command:str, workdir:str | `subprocess.run(shell=True,cwd=workdir,timeout=300,text)` **blacklist** ('rm -rf /','mkfs','> /dev'); **trunc out/err >2000 → '...... truncated, only last 2000 characters displayed ......\\n' + last 2000 chars** | {'status','output','error','returncode'} **log_tool**: status + **last 3 lines** out/err (DEBUG full) |
 | read_file | file_path:str, workdir:str | validate/exists/**size<100KB** → **line‑number prefixed** '   1 line\\n' | {'status','content','lines_read':N} **log_tool**: status + lines_read (DEBUG full) |
 | write_file (**batched/grouped**) | file_path:str, start_line:int (optional), end_line:int (optional), new_lines:array, workdir:str | validate/exists(range); **Group merging**: per (file_path, workdir). If any `full` action (no start_line/end_line), last `full` wins. If all `range` actions: sort by start_line, read current file, apply each range sequentially (replace lines start_idx..end_idx with new_lines). **Delta tracking** shifts subsequent indices. Merged call becomes `full` action with resulting lines. Fallback on error. | {'status','message', 'lines_written'} **log_tool**: status + lines_written |
-| plan | plan:str | StateManager.upsert config 'plan' with plan content (plan is persisted) | {'status','message':'Updated ... ({len} chars)'} |
+| plan | plan:str | Acknowledges the plan; kept in the transcript only | {'status','message':'Updated ... ({len} chars)'} |
 | shell_helper_cmd | command:str, workdir:str (ignored) | Executes command via existing interactive shell session (pexpect). Used by shell_helper_core. Output truncated 2000 chars. | same as shell output format |
 | web_search | mode:str ('search'/'fetch'), query:str (for search), url:str (for fetch), max_results:int (1-50, default 10) | **DDG search**: uses `ddgs.DDGS()` context manager; **URL fetch**: httpx.get with verify=False, follow_redirects=True, 30s timeout; **HTML cleaning**: removes script/style/nav/footer/header; **trunc content >8000 → 8000+'...'** | {'status','output','results_count' (search), 'url'/'content_length' (fetch), 'returncode'} |
-| sub_agent | task:str, agent_name:str, workdir:str | Creates isolated TaskOrchestrator with temp DB; uses env vars (AI_API_KEY, AI_MODEL_NAME, AI_BASE_URL, AI_PROVIDER, AUTOTASK_DB_PATH); validates required params & env vars; creates child logger; cleans up temp DB after execution | {'status','output','agent_name','task','response_length'} |
+| sub_agent | task:str, agent_name:str, workdir:str | Creates isolated TaskOrchestrator; uses env vars (AI_API_KEY, AI_MODEL_NAME, AI_BASE_URL, AI_PROVIDER); validates required params & env vars; creates child logger | {'status','output','agent_name','task','response_length'} |
 - Tool schemas are loaded dynamically; the above tools are the default set.
-- Each tool's `execute` function receives a `context` dict with logger, state_manager, workdir, tool_executor, shell_manager (optional).
+- Each tool's `execute` function receives a `context` dict with logger, workdir, tool_executor, shell_manager (optional).
 
 **Write‑file merging algorithm** (`_merge_write_file_calls`):
 1. Separate `write_file` calls from other calls.
@@ -190,7 +189,7 @@ graph TD
 
 ## Tests
 
-- **unit/** : pytest mocks (test_ai_handler.py, test_logger.py, test_state_manager.py, test_task_orchestrator.py, test_tool_executor.py, test_tool_loader.py, test_utils.py).
+- **unit/** : pytest mocks (test_ai_handler.py, test_logger.py, test_agent_loader.py, test_task_orchestrator.py, test_tool_executor.py, test_tool_loader.py, test_utils.py).
 - **e2e/** : mock OpenRouter/DB (test_integration.py/conftest.py).
 - **root**: test_autotask.py **legacy** (old autotask.py), test_multi_expect.py, test_parser.py, test_regex.py.
 
@@ -206,7 +205,7 @@ graph TD
 
 ## Known Issues/TODOs/Unused
 
-- Hardcoded: db `~/autotask.db`, report `/tmp/autotask/report.md`, limits (1000k tokens, 100KB read, 300s shell timeout, 2000 shell trunc).
+- Hardcoded: report `/tmp/autotask/report.md`, limits (1000k tokens, 100KB read, 300s shell timeout, 2000 shell trunc).
 - CLI options: `--workdir`, `--agent` (default 'software_developer'); `--log-file` optional.
 - **No retries/self‑check**; max_retries unused; sync no stream.
 - `response_ids`/`load_previous_response_id`/`migrate_from_json`/`safe_quote_shell`/`get_last_assistant_text` tracked but **unused**.

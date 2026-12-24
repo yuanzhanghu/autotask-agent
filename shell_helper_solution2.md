@@ -44,7 +44,7 @@ A standalone wrapper script that provides an AI-assisted interactive shell exper
 ## Design Philosophy
 
 1. **Separation of Concerns**: Shell helper functionality separate from main autotask orchestration
-2. **Reuse, Don't Rewrite**: Leverage existing autotask modules (AIHandler, StateManager) and reuse blacklist patterns for consistency and safety.
+2. **Reuse, Don't Rewrite**: Leverage existing autotask modules (AIHandler) and reuse blacklist patterns for consistency and safety.
 3. **Minimal Dependencies**: Add only `pexpect` as new dependency (for interactive shell session)
 4. **User Experience First**: Intuitive mode switching (CTRL+]), clear feedback, command history
 5. **Safety First**: Confirm dangerous commands; allow edit/reject with feedback; reuse autotask blacklist
@@ -63,7 +63,6 @@ shell_helper.py (Standalone Entry Point)
 Imports from autotask/modules:
 ├── ai_handler.AIHandler (configured with shell tool only)
 ├── tool_executor (for blacklist patterns and safety checks)
-├── state_manager.StateManager
 └── logger (optional, for debugging)
 ```
 
@@ -99,11 +98,11 @@ Contains the main classes that orchestrate the interactive shell session and AI-
 - Records executed commands in the shell session’s history and captures their output for future AI context.
 
 #### ShellHelperCore
-- The main orchestrator that wires together the `PexpectSessionManager`, `AIHandler`, `StateManager`, and `HelperModeController`.
+- The main orchestrator that wires together the `PexpectSessionManager`, `AIHandler`, and `HelperModeController`.
 - Implements the main event loop that switches between interactive and helper modes.
 - In interactive mode, it delegates to `pexpect.interact()` with an escape character (CTRL+]) that triggers a switch to helper mode.
 - In helper mode, it prompts the user for a natural‑language request, passes it to the `HelperModeController`, and processes the results (including mode‑switch or quit commands).
-- Ensures proper cleanup of the shell process and database connection on exit.
+- Ensures proper cleanup of the shell process on exit.
 
 ## Workflow
 
@@ -171,7 +170,6 @@ python shell_helper.py --workdir /path/to/project
 Optional arguments:
 - `--workdir` – working directory (default `.`)
 - `--shell` – shell executable (default `/bin/bash`)
-- `--config-db` – SQLite config database (default `./autotask.db`)
 - `--log-file` – log file (default `shell_helper.log`)
 
 ### Interactive Session Example
@@ -245,7 +243,6 @@ This solution aligns with the autotask design in the following ways:
 4. **Logging**: Compatible logging format (console INFO+, file DEBUG+).
 5. **Context Management**: Provides recent context and logs current context bytes after each tool execution (similar to autotask). The helper also includes a `:context` command to display current context bytes. It does not enforce the 1000k‑byte limit but logs a warning when exceeded.
 6. **Fresh Conversations**: Each helper session starts fresh (no `previous_response_id`).
-7. **SQLite Configs**: Uses the same `autotask.db` for configuration (though the helper does not currently read/write configs).
 8. **Consistent Execution**: Uses the existing pexpect shell session for command execution with the same timeout and truncation as the autotask shell tool, preserving SSH connections and shell state.
 9. **Enhanced Command Support**: Supports multi‑line commands and heredoc syntax via the `_send_command` method, with echo enabled for user input visibility and improved output capture that separates echoed commands from actual output.
 10. **AIHandler Extensions**: Leverages the newly added `set_tools` and `set_system_message` methods to restrict the AI to only the shell tool and to provide a tailored system prompt.

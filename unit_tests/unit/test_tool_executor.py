@@ -29,7 +29,7 @@ class TestToolExecutor(unittest.TestCase):
         self.tool_loader = ToolLoader(tools_dir=dst_tools_dir)
         self.tool_loader.load_all_tools()
         # create ToolExecutor with the loaded tool loader
-        self.te = ToolExecutor(state_manager=None, workdir=self.temp_dir, tool_loader=self.tool_loader, logger_instance=test_logger)
+        self.te = ToolExecutor(workdir=self.temp_dir, tool_loader=self.tool_loader, logger_instance=test_logger)
         self.test_file = os.path.join(self.temp_dir, 'test.txt')
         with open(self.test_file, 'w') as f:
             f.write('line1\nline2\nline3\n')
@@ -41,7 +41,6 @@ class TestToolExecutor(unittest.TestCase):
             workdir = self.temp_dir
         context = {
             'logger': test_logger,
-            'state_manager': None,
             'workdir': workdir,
             'tool_executor': self.te
         }
@@ -53,7 +52,6 @@ class TestToolExecutor(unittest.TestCase):
             workdir = self.temp_dir
         context = {
             'logger': test_logger,
-            'state_manager': None,
             'workdir': workdir,
             'tool_executor': self.te
         }
@@ -69,7 +67,6 @@ class TestToolExecutor(unittest.TestCase):
             workdir = self.temp_dir
         context = {
             'logger': test_logger,
-            'state_manager': None,
             'workdir': workdir,
             'tool_executor': self.te
         }
@@ -351,19 +348,15 @@ class TestToolExecutor(unittest.TestCase):
             self.assertEqual(f.read().splitlines(), ['1', 'X', '3', 'Y', '5'])
 
     def test_plan_tool(self):
-        """Plan tool is a no-op acknowledgement: never writes to the DB."""
-        mock_state = Mock()
-        te = ToolExecutor(state_manager=mock_state, workdir=self.temp_dir, tool_loader=self.tool_loader, logger_instance=test_logger)
+        """Plan tool is a no-op acknowledgement."""
+        te = ToolExecutor(workdir=self.temp_dir, tool_loader=self.tool_loader, logger_instance=test_logger)
         context = {
             'logger': test_logger,
-            'state_manager': mock_state,
             'workdir': self.temp_dir,
             'tool_executor': te
         }
         args = {'plan': '1. Step one\\n2. Step two'}
         result = te.tool_loader.execute_tool('plan', args, context)
         self.assertEqual(result['status'], 'success')
-        mock_state.upsert_config.assert_not_called()
-        mock_state.get_config.assert_not_called()
 if __name__ == '__main__':
     unittest.main()

@@ -16,7 +16,6 @@ def mock_context():
     return {
         'logger': Mock(),
         'workdir': '.',
-        'state_manager': None,
         'tool_executor': None
     }
 

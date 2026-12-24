@@ -11,7 +11,6 @@ from dataclasses import dataclass
 import json
 
 from modules.ai_handler import AIHandler, CONTEXT_BUDGET_TOKENS
-from modules.state_manager import StateManager
 from modules.logger import OrchestratorLogger
 from modules.tool_executor import ToolExecutor
 from modules.tool_loader import ToolLoader
@@ -552,7 +551,6 @@ class HelperModeController:
         # Prepare context similar to ToolExecutor - use AIHandler's logger_instance
         context = {
             'logger': self.ai.logger_instance,
-            'state_manager': None,
             'workdir': call.args.get('workdir', '.'),
             'tool_executor': None,
             'shell_manager': self.shell
@@ -770,7 +768,7 @@ class ShellHelperCore:
     
     def __init__(self, api_key: str, model: str, base_url: str,
                  provider: Optional[str], workdir: str, shell_path: str,
-                 config_db: str, log_file: str):
+                 log_file: str):
         
         # Create logger instance with file logging
         self.logger = OrchestratorLogger(name='shell_helper', log_file=log_file)
@@ -798,13 +796,11 @@ class ShellHelperCore:
         )
         self.ai = AIHandler(api_key, model, base_url, provider=provider,
                            tools=tool_schemas, system_message=shell_only_system_message, logger_instance=self.logger)
-        self.state_mgr = StateManager(config_db)
-        self.state_mgr.init_db()
         
         # Initialize shell manager
         self.shell_mgr = PexpectSessionManager(shell_path, workdir)
         # Create tool executor for shell helper (with shell_manager attached)
-        self.tool_executor = ToolExecutor(state_manager=self.state_mgr, workdir=workdir, tool_loader=self.tool_loader, logger_instance=self.logger)
+        self.tool_executor = ToolExecutor(workdir=workdir, tool_loader=self.tool_loader, logger_instance=self.logger)
         self.tool_executor.shell_manager = self.shell_mgr
 
         # Initialize helper controller
@@ -881,5 +877,3 @@ class ShellHelperCore:
     def cleanup(self):
         """Clean up resources."""
         self.shell_mgr.cleanup()
-        if hasattr(self.state_mgr, 'close'):
-            self.state_mgr.close()

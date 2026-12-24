@@ -11,7 +11,6 @@ def main():
     parser = argparse.ArgumentParser(description='AI-assisted shell helper')
     parser.add_argument('--workdir', default='.', help='Working directory')
     parser.add_argument('--shell', default='/bin/bash', help='Shell path')
-    parser.add_argument('--config-db', default='./autotask.db', help='Config database')
     parser.add_argument('--log-file', default='shell_helper.log', help='Log file')
     args = parser.parse_args()
     
@@ -32,7 +31,6 @@ def main():
         provider=provider,
         workdir=args.workdir,
         shell_path=args.shell,
-        config_db=args.config_db,
         log_file=args.log_file
     )
     

@@ -226,7 +226,7 @@ class TestMemoryLoaderCore(unittest.TestCase):
         ml = mem_mod.MemoryLoader(self.tmp)
         self.assertEqual(ml.get_index_block(), "")
 
-    def test_get_index_block_with_type_filter(self):
+    def test_get_index_block_lists_all_types(self):
         _write(
             os.path.join(self.global_root, "u.md"),
             "---\nname: u\ndescription: user-mem\ntype: user\n---\nbody\n",
@@ -237,12 +237,9 @@ class TestMemoryLoaderCore(unittest.TestCase):
         )
         ml = mem_mod.MemoryLoader(self.tmp)
         ml.load()
-        # Filter to project only
-        block = ml.get_index_block(types=["project"])
+        block = ml.get_index_block()
         self.assertIn("project-mem", block)
-        self.assertNotIn("user-mem", block)
-        # Empty filter set returns nothing.
-        self.assertEqual(ml.get_index_block(types=["nonexistent"]), "")
+        self.assertIn("user-mem", block)
 
     # -- _warn ----------------------------------------------------------------
 

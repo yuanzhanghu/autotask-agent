@@ -32,7 +32,7 @@ class TestExecuteToolsUnknownTool(unittest.TestCase):
         tl = ToolLoader(tools_dir=os.path.join(project_root, 'tools'))
         tl.load_all_tools()
         self.te = ToolExecutor(
-            state_manager=None, workdir=self.tmp,
+            workdir=self.tmp,
             tool_loader=tl, logger_instance=self.logger,
         )
 
@@ -73,7 +73,7 @@ class TestMergeRangeEdgeCases(unittest.TestCase):
         tl = ToolLoader(tools_dir=os.path.join(project_root, 'tools'))
         tl.load_all_tools()
         self.te = ToolExecutor(
-            state_manager=None, workdir=self.tmp,
+            workdir=self.tmp,
             tool_loader=tl, logger_instance=self.logger,
         )
 

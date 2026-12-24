@@ -47,7 +47,6 @@ class TestExecuteFunction(unittest.TestCase):
         self.mock_context = {
             'logger': Mock(),
             'workdir': '.',
-            'state_manager': None,
             'tool_executor': None
         }
 
@@ -104,54 +103,6 @@ class TestExecuteFunction(unittest.TestCase):
         self.assertEqual(call_args[1]['base_url'], 'https://env.api.com/v1')
         self.assertEqual(call_args[1]['provider'], ['test_provider'])
         self.assertEqual(call_args[1]['agent'], 'test_agent')
-
-    @patch('tools.sub_agent.TaskOrchestrator')
-    def test_execute_uses_shared_db_path(self, mock_orchestrator_class):
-        """Test that sub-agent uses shared db path from environment or default."""
-        # Setup mock orchestrator
-        mock_orchestrator = Mock()
-        mock_orchestrator_class.return_value = mock_orchestrator
-        mock_orchestrator.ai_handler.get_last_assistant_text.return_value = "DB path test"
-
-        # Test with default db path (no AUTOTASK_DB_PATH set)
-        with patch.dict(os.environ, {
-            'AI_API_KEY': 'test_key',
-            'AI_MODEL_NAME': 'test_model',
-        }, clear=False):
-            # Remove AUTOTASK_DB_PATH if it exists
-            env_copy = os.environ.copy()
-            if 'AUTOTASK_DB_PATH' in env_copy:
-                del env_copy['AUTOTASK_DB_PATH']
-            with patch.dict(os.environ, env_copy, clear=False):
-                args = {
-                    'task': 'Test task',
-                    'agent_name': 'test_agent',
-                    'workdir': '/tmp'
-                }
-                result = execute(args, self.mock_context)
-
-        self.assertEqual(result['status'], 'success')
-        call_args = mock_orchestrator_class.call_args
-        # Should use default ./autotask.db (cwd-relative)
-        self.assertEqual(call_args[1]['db_path'], 'autotask.db')
-
-        # Test with custom AUTOTASK_DB_PATH
-        mock_orchestrator_class.reset_mock()
-        mock_orchestrator.ai_handler.get_last_assistant_text.return_value = "Custom DB path test"
-        with patch.dict(os.environ, {
-            'AI_API_KEY': 'test_key',
-            'AI_MODEL_NAME': 'test_model',
-            'AUTOTASK_DB_PATH': '/custom/path/db.db'
-        }, clear=False):
-            args = {
-                'task': 'Test task',
-                'agent_name': 'test_agent',
-                'workdir': '/tmp'
-            }
-            result = execute(args, self.mock_context)
-
-        call_args = mock_orchestrator_class.call_args
-        self.assertEqual(call_args[1]['db_path'], '/custom/path/db.db')
 
     def test_execute_missing_task(self):
         """Test error when task is missing."""

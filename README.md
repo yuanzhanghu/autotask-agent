@@ -1,6 +1,6 @@
 # autotask-agent
 
-An autonomous command-line agent for any OpenAI-compatible chat completions API. Give it a task; it calls the model, runs the tools the model asks for, and repeats until the model stops requesting tools.
+A command-line agent harness for any OpenAI-compatible chat completions API. Give it a task; it calls the model, runs the tools the model asks for, and repeats until the model stops requesting tools.
 
 ## Warning
 
@@ -25,10 +25,10 @@ export AI_API_KEY=your-key
 export AI_MODEL_NAME=your-model
 
 # Run one task
-python3 autotask_new.py --agent software_developer --workdir /path/to/project --task "Add unit tests for parser.py"
+python3 autotask_new.py --workdir /path/to/project --task "Add unit tests for parser.py"
 
 # Interactive session
-python3 autotask_new.py --agent software_developer --workdir /path/to/project --interactive
+python3 autotask_new.py --workdir /path/to/project --interactive
 ```
 
 Run it from the repository root: tools are loaded from the relative `tools/` directory. Use `--workdir` to point it at your project.
@@ -36,10 +36,9 @@ Run it from the repository root: tools are loaded from the relative `tools/` dir
 | Option | Purpose |
 |---|---|
 | `--workdir DIR` | Project directory given to the model (default: current directory). It is not enforced: the model passes a directory with each tool call, and relative ones resolve against the launch directory |
-| `--agent NAME` | Agent definition to use; unknown names fall back to `software_developer` |
+| `--agent NAME` | Agent to use (default: `task_decomposer`); unknown names fall back to `software_developer` |
 | `--no-thinking` | Turn off extended thinking (on by default) |
 | `--sudo` | Allow `sudo`, with a y/n confirmation for each command |
-| `--db PATH` | SQLite file holding agent definitions (default: `autotask.db`) |
 | `--log-file PATH` | Log file (default: `logs.txt`) |
 
 Logs contain full prompts and tool output, so check them before sharing.
@@ -67,25 +66,26 @@ Logs contain full prompts and tool output, so check them before sharing.
 | `web_search` | Search DuckDuckGo or fetch a page |
 | `sub_agent` | Delegate a task to another agent |
 
-The default `software_developer` agent has the first five enabled. To add a tool, put a file in `tools/` that exports `TOOL_SCHEMA` and `execute(args, context)`.
+To add a tool, put a file in `tools/` that exports `TOOL_SCHEMA` and `execute(args, context)`.
 
-Agents are managed with `agent_config.py`:
+## Agents
 
-```bash
-python3 agent_config.py --list-agents
-python3 agent_config.py --agent researcher --system-prompt "You research topics." --enabled-tools web_search,read_file,write_file
+Each agent is one markdown file: a name, the tools it may use, and its system prompt.
+
+```markdown
+---
+name: researcher
+tools: web_search, read_file, write_file
+---
+You research topics and write short, sourced summaries.
 ```
 
-## Project instructions
+| Location | Use |
+|---|---|
+| `agents/` | Agents shared with this repository |
+| `<project>/.autotask/agents/` | Agents for one project; these win when names collide |
 
-If present, `~/.autotask/AUTOTASK.md` and `AUTOTASK.md` in the working directory are added to the agent's initial context.
-
-## Tests
-
-```bash
-pip install pytest pytest-asyncio
-pytest
-```
+The file name must match `name`. Two agents are included: `task_decomposer` plans the work and delegates to sub-agents, and `software_developer` implements it. To share an agent, open a pull request that adds its file to `agents/`.
 
 See [design.md](design.md) for the architecture.
 

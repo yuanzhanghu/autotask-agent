@@ -23,7 +23,7 @@ class TestWriteFileReadBeforeWriteGate(unittest.TestCase):
         tl = ToolLoader(tools_dir=os.path.join(project_root, 'tools'))
         tl.load_all_tools()
         self.te = ToolExecutor(
-            state_manager=None, workdir=self.temp_dir,
+            workdir=self.temp_dir,
             tool_loader=tl, logger_instance=self.logger,
         )
         # Create an existing file that the executor has NOT read yet.

@@ -18,13 +18,7 @@ class TestLoadConfigsMemoryIndexSuccess(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_memory_index_included_when_nonempty(self, mock_state_cls, mock_tool_loader_cls):
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
+    def test_memory_index_included_when_nonempty(self, mock_tool_loader_cls):
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])
@@ -48,13 +42,7 @@ class TestEnterInteractiveReadlineError(unittest.TestCase):
     """Lines 239-240: readline history file error is caught and warned."""
 
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_readline_history_error_warns(self, mock_state_cls, mock_tool_loader_cls):
-        mock_state = Mock()
-        mock_state.init_db = Mock()
-        mock_state.get_config = Mock(return_value={})
-        mock_state.upsert_config = Mock()
-        mock_state_cls.return_value = mock_state
+    def test_readline_history_error_warns(self, mock_tool_loader_cls):
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])

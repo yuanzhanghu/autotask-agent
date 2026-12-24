@@ -58,7 +58,6 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         context: dict containing:
             - logger: logging interface
             - workdir: current working directory
-            - state_manager: database access (optional)
             - tool_executor: reference for advanced operations
             - sudo_enabled: bool if sudo support is enabled
             - sudo_password: str of sudo password if enabled

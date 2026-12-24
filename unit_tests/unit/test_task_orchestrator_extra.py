@@ -12,20 +12,6 @@ from modules.task_orchestrator import TaskOrchestrator
 from modules.ai_handler import ToolCall
 
 
-def _make_state_mock(agents_config=None):
-    state = MagicMock()
-    state.init_db = MagicMock()
-    state.upsert_config = MagicMock()
-    state.set_last_response_id = MagicMock()
-    state.close = MagicMock()
-    config = {'agents': agents_config or {'software_developer': {
-        'system_prompt': 'sp', 'enabled_tools': ['shell']
-    }}}
-    state.get_config = MagicMock(side_effect=lambda key: config.get(key))
-    state.db_path = '/tmp/test.db'
-    return state
-
-
 class TestLoadConfigs(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -35,9 +21,7 @@ class TestLoadConfigs(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_load_configs_with_autotask_md(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_load_configs_with_autotask_md(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         autotask_md = os.path.join(self.tmp, 'AUTOTASK.md')
@@ -51,9 +35,7 @@ class TestLoadConfigs(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_load_configs_without_autotask_md(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_load_configs_without_autotask_md(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x', workdir=self.tmp)
@@ -62,9 +44,7 @@ class TestLoadConfigs(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_load_configs_handles_unreadable_md(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_load_configs_handles_unreadable_md(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         path = os.path.join(self.tmp, 'AUTOTASK.md')
@@ -80,9 +60,7 @@ class TestLoadConfigs(unittest.TestCase):
 class TestAgentFallback(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_unknown_agent_falls_back(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_unknown_agent_falls_back(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x', workdir='.', agent='nonexistent_agent')
@@ -90,9 +68,7 @@ class TestAgentFallback(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_tool_loader_failure_logged(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_tool_loader_failure_logged(self, tl_cls, ai_cls):
         tl = Mock()
         tl.load_all_tools = Mock(side_effect=RuntimeError('no tools dir'))
         tl.get_tool_schemas = Mock(return_value=[])
@@ -105,9 +81,7 @@ class TestAgentFallback(unittest.TestCase):
 class TestHandleTurn(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_handle_turn_returns_tool_calls(self, sm_cls, tl_cls, ai_cls):
-        sm = _make_state_mock(); sm_cls.return_value = sm
+    def test_handle_turn_returns_tool_calls(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock()
@@ -120,16 +94,11 @@ class TestHandleTurn(unittest.TestCase):
         orch = TaskOrchestrator('k', 'm', 'http://x')
         result = orch.handle_turn('hi')
         self.assertEqual(len(result), 1)
-        # set_last_response_id is no longer called on each turn — the response
-        # id is dead state in the Chat-Completions code path.
-        sm.set_last_response_id.assert_not_called()
         self.assertIn('resp1', ai.response_ids)
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_handle_turn_no_tool_calls(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_handle_turn_no_tool_calls(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock()
@@ -145,9 +114,7 @@ class TestHandleTurn(unittest.TestCase):
 class TestSignalAndCleanup(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_signal_handler_sets_interrupted(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_signal_handler_sets_interrupted(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x')
@@ -157,42 +124,20 @@ class TestSignalAndCleanup(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_cleanup_writes_last_id_and_exports(self, sm_cls, tl_cls, ai_cls):
-        sm = _make_state_mock(); sm_cls.return_value = sm
+    def test_cleanup_exports_report(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock(); ai.last_response_id = 'final-id'
         ai_cls.return_value = ai
         orch = TaskOrchestrator('k', 'm', 'http://x')
         orch._cleanup(success=True)
-        # last_response_id is no longer persisted on cleanup — dead write.
-        sm.set_last_response_id.assert_not_called()
-        sm.close.assert_called()
         ai.export_thread_to_report.assert_called()
-
-    @patch('modules.task_orchestrator.AIHandler')
-    @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_cleanup_no_response_id_skips_set(self, sm_cls, tl_cls, ai_cls):
-        sm = _make_state_mock(); sm_cls.return_value = sm
-        tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
-        tl_cls.return_value = tl
-        ai = MagicMock(); ai.last_response_id = None
-        ai_cls.return_value = ai
-        orch = TaskOrchestrator('k', 'm', 'http://x')
-        # reset set_last_response_id mock since constructor may have triggered other calls
-        sm.set_last_response_id.reset_mock()
-        orch._cleanup(success=False)
-        sm.set_last_response_id.assert_not_called()
 
 
 class TestRunTask(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_run_task_normal_completion(self, sm_cls, tl_cls, ai_cls):
-        sm = _make_state_mock(); sm_cls.return_value = sm
+    def test_run_task_normal_completion(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock()
@@ -206,13 +151,11 @@ class TestRunTask(unittest.TestCase):
         orch = TaskOrchestrator('k', 'm', 'http://x')
         orch.run_task('do this')
         # Cleanup invoked
-        sm.close.assert_called()
+        ai.export_thread_to_report.assert_called()
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_run_task_with_tool_call_then_done(self, sm_cls, tl_cls, ai_cls):
-        sm = _make_state_mock(); sm_cls.return_value = sm
+    def test_run_task_with_tool_call_then_done(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock()
@@ -233,9 +176,7 @@ class TestRunTask(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_run_task_context_overflow_exits(self, sm_cls, tl_cls, ai_cls):
-        sm = _make_state_mock(); sm_cls.return_value = sm
+    def test_run_task_context_overflow_exits(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock()
@@ -253,9 +194,7 @@ class TestRunTask(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_run_task_exception_logged(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_run_task_exception_logged(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock()
@@ -272,9 +211,7 @@ class TestRunTask(unittest.TestCase):
 class TestReadInteractiveInput(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_input_eof_exits(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_input_eof_exits(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x')
@@ -285,9 +222,7 @@ class TestReadInteractiveInput(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_input_keyboardinterrupt_returns_none(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_input_keyboardinterrupt_returns_none(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x')
@@ -297,9 +232,7 @@ class TestReadInteractiveInput(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_input_esc_returns_none(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_input_esc_returns_none(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x')
@@ -309,9 +242,7 @@ class TestReadInteractiveInput(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_input_returns_text(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_input_returns_text(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x')
@@ -323,9 +254,7 @@ class TestReadInteractiveInput(unittest.TestCase):
 class TestResetConversation(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_reset_clears_state(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_reset_clears_state(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock(); ai.input_history = [{'role': 'user', 'content': 'old'}]
@@ -340,11 +269,9 @@ class TestResetConversation(unittest.TestCase):
 class TestEnterInteractiveBasic(unittest.TestCase):
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_enter_interactive_handles_none_input(self, sm_cls, tl_cls, ai_cls):
+    def test_enter_interactive_handles_none_input(self, tl_cls, ai_cls):
         """If _read_interactive_input returns None, _reset_conversation is called and loop continues.
         We feed None then trigger SystemExit via EOFError to break."""
-        sm_cls.return_value = _make_state_mock()
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock(); ai.input_history = []
@@ -362,9 +289,7 @@ class TestEnterInteractiveBasic(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    @patch('modules.task_orchestrator.StateManager')
-    def test_enter_interactive_runs_a_turn(self, sm_cls, tl_cls, ai_cls):
-        sm_cls.return_value = _make_state_mock()
+    def test_enter_interactive_runs_a_turn(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         ai = MagicMock(); ai.input_history = []

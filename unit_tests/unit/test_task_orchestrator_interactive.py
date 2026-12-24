@@ -15,20 +15,6 @@ def _patch_readline_safely():
                           add_history=MagicMock())
 
 
-def _make_state_mock():
-    state = MagicMock()
-    state.init_db = MagicMock()
-    state.upsert_config = MagicMock()
-    state.set_last_response_id = MagicMock()
-    state.close = MagicMock()
-    config = {'agents': {'software_developer': {
-        'system_prompt': 'sp', 'enabled_tools': ['shell']
-    }}}
-    state.get_config = MagicMock(side_effect=lambda key: config.get(key))
-    state.db_path = '/tmp/test.db'
-    return state
-
-
 class TestEnterInteractiveBranches(unittest.TestCase):
     def setUp(self):
         # Patch readline to avoid touching the user's real history file
@@ -50,9 +36,7 @@ class TestEnterInteractiveBranches(unittest.TestCase):
 
     def _make_orch(self):
         with patch('modules.task_orchestrator.AIHandler') as ai_cls, \
-             patch('modules.task_orchestrator.ToolLoader') as tl_cls, \
-             patch('modules.task_orchestrator.StateManager') as sm_cls:
-            sm_cls.return_value = _make_state_mock()
+             patch('modules.task_orchestrator.ToolLoader') as tl_cls:
             tl = MagicMock(); tl.load_all_tools = MagicMock(); tl.get_tool_schemas = MagicMock(return_value=[])
             tl_cls.return_value = tl
             ai = MagicMock(); ai.input_history = []
@@ -225,9 +209,7 @@ class TestEnterInteractiveBranches(unittest.TestCase):
 class TestReadInteractiveInputTty(unittest.TestCase):
     def _make_orch(self):
         with patch('modules.task_orchestrator.AIHandler'), \
-             patch('modules.task_orchestrator.ToolLoader') as tl_cls, \
-             patch('modules.task_orchestrator.StateManager') as sm_cls:
-            sm_cls.return_value = _make_state_mock()
+             patch('modules.task_orchestrator.ToolLoader') as tl_cls:
             tl = MagicMock(); tl.load_all_tools = MagicMock(); tl.get_tool_schemas = MagicMock(return_value=[])
             tl_cls.return_value = tl
             return TaskOrchestrator('k', 'm', 'http://x')

@@ -119,12 +119,7 @@ class TestTaskOrchestratorLoggerCreation(unittest.TestCase):
         from unittest.mock import patch as mpatch
         with mpatch('modules.task_orchestrator.AIHandler'), \
              mpatch('modules.task_orchestrator.ToolLoader') as tl_cls, \
-             mpatch('modules.task_orchestrator.StateManager') as sm_cls, \
              mpatch('modules.task_orchestrator.OrchestratorLogger') as ol_cls:
-            sm = MagicMock(); sm.init_db = MagicMock()
-            sm.get_config = MagicMock(return_value={'software_developer': {'system_prompt': '', 'enabled_tools': []}})
-            sm.db_path = '/tmp/x.db'
-            sm_cls.return_value = sm
             tl = MagicMock(); tl.load_all_tools = MagicMock(); tl.get_tool_schemas = MagicMock(return_value=[])
             tl_cls.return_value = tl
             ol_cls.return_value = MagicMock()

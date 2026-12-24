@@ -10,8 +10,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description='Autotask - Modular OpenRouter Task Execution')
     parser.add_argument('--log-file', help='Optional log file')
     parser.add_argument('--workdir', help='Working directory (default: current directory)', default='.')
-    parser.add_argument('--agent', help='Agent name from config (default: task_decomposer)', default='task_decomposer')
-    parser.add_argument('--db', help='Database file path (default: ./autotask.db)', default='autotask.db')
+    parser.add_argument('--agent', help='Agent name, defined in agents/ or <project>/.autotask/agents/ (default: task_decomposer)', default='task_decomposer')
     parser.add_argument('--sudo', action='store_true', help='Enable sudo command support: ask for password upfront and confirm all sudo commands before execution')
     parser.add_argument('--thinking', action=argparse.BooleanOptionalAction, default=True, help='Enable extended thinking mode for the AI model (default: enabled; use --no-thinking to disable)')
 
@@ -52,9 +51,8 @@ def main():
         logger.error(f"Workdir {workdir} does not exist")
         sys.exit(1)
     # Initialize orchestrator
-    db_path = os.path.expanduser(args.db)
-    logger.info(f"Starting with workdir: {workdir}, db: {db_path}, sudo_enabled: {args.sudo}, thinking_enabled: {args.thinking}")
-    orchestrator = TaskOrchestrator(api_key, model, base_url, db_path=db_path, provider=provider, workdir=workdir, agent=args.agent, logger_instance=logger, sudo_enabled=args.sudo, sudo_password=sudo_password, thinking_enabled=args.thinking)
+    logger.info(f"Starting with workdir: {workdir}, sudo_enabled: {args.sudo}, thinking_enabled: {args.thinking}")
+    orchestrator = TaskOrchestrator(api_key, model, base_url, provider=provider, workdir=workdir, agent=args.agent, logger_instance=logger, sudo_enabled=args.sudo, sudo_password=sudo_password, thinking_enabled=args.thinking)
     try:
         if args.interactive:
             orchestrator.enter_interactive()

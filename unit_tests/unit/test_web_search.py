@@ -155,7 +155,6 @@ class TestExecuteFunction(unittest.TestCase):
         self.mock_context = {
             'logger': Mock(),
             'workdir': '.',
-            'state_manager': None,
             'tool_executor': None
         }
 

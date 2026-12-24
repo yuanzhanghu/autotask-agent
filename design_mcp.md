@@ -1,5 +1,8 @@
 # Playwright MCP Integration — Design (Final)
 
+> Not implemented. Written when agents were stored in SQLite; `StateManager` and
+> `agent_config.py` no longer exist, so MCP settings would now belong in agent files.
+
 ## Overview
 
 This document specifies how to add Model Context Protocol (MCP) support to

@@ -19,7 +19,7 @@ TOOL_SCHEMA = {
                 },
                 "agent_name": {
                     "type": "string",
-                    "description": "Name identifier for the sub-agent(to retrieve the agent from db"
+                    "description": "Name of the agent definition to use"
                 },
                 "workdir": {
                     "type": "string",
@@ -40,7 +40,6 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         context: dict containing:
             - logger: logging interface (OrchestratorLogger instance)
             - workdir: current working directory
-            - state_manager: database access (optional)
             - tool_executor: reference for advanced operations
     
     Returns:
@@ -74,9 +73,6 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     provider = os.getenv('AI_PROVIDER')  # Optional provider preference for OpenRouter
     if provider:
         provider = provider.split(',')
-    
-    # Get db_path from environment variable, default to ./autotask.db (cwd)
-    db_path = os.getenv('AUTOTASK_DB_PATH', 'autotask.db')
     
     # Validate required environment variables
     if not api_key:
@@ -116,7 +112,6 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             api_key=api_key,
             model=model,
             base_url=base_url,
-            db_path=db_path,  # Use shared db path
             provider=provider,
             workdir=workdir,
             agent=agent_name,
