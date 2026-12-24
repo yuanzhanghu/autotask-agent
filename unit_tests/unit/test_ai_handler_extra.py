@@ -149,6 +149,17 @@ class TestSetters(unittest.TestCase):
         self.assertEqual(ai.input_history, [])
 
     @patch('modules.ai_handler.openai.OpenAI')
+    def test_initial_context_says_where_to_save_skills_and_memory(self, _):
+        ai = AIHandler('k', 'm', 'http://x')
+        ai.send_initial_context('{}')
+        content = ai.input_history[-1]['content']
+        self.assertIn('<root>/skills/<name>/SKILL.md', content)
+        self.assertIn('<root>/memory/<name>.md', content)
+        # Tools do not expand `~`, so the global root must be absolute.
+        self.assertIn(os.path.expanduser('~/.autotask'), content)
+        self.assertNotIn('~/', content)
+
+    @patch('modules.ai_handler.openai.OpenAI')
     def test_send_initial_context(self, _):
         ai = AIHandler(api_key='k', model='m', base_url='b')
         ai.send_initial_context('{"workdir": "."}')

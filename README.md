@@ -14,6 +14,10 @@ A command-line agent harness for any OpenAI-compatible chat completions API. Giv
 - [Environment variables](#environment-variables)
 - [Tools](#tools)
 - [Agents](#agents)
+- [House rules, skills and memory](#house-rules-skills-and-memory)
+  - [AUTOTASK.md](#autotaskmd)
+  - [Skills](#skills)
+  - [Memory](#memory)
 - [License](#license)
 
 ## Warning
@@ -137,6 +141,56 @@ You research topics and write short, sourced summaries.
 | `<project>/.autotask/agents/` | Agents for one project; these win when names collide |
 
 The file name must match `name`. Two agents are included: `task_decomposer` plans the work and delegates to sub-agents, and `software_developer` implements it. To share an agent, open a pull request that adds its file to `agents/`.
+
+## House rules, skills and memory
+
+The agent loads three kinds of plain files at the start of a run. All are optional. Each has a global version for every project and a project version.
+
+| Kind | Global | Project | What is loaded |
+|---|---|---|---|
+| House rules | `~/.autotask/AUTOTASK.md` | `<workdir>/AUTOTASK.md` | Full text of both |
+| Skills | `~/.autotask/skills/<name>/SKILL.md` | `<project>/.autotask/skills/<name>/SKILL.md` | Name, description and path |
+| Memory | `~/.autotask/memory/<name>.md` | `<project>/.autotask/memory/<name>.md` | Name, type, description and path |
+
+For skills and memory, `<project>/.autotask/` is the nearest one found in the working directory or its parents. The project version wins when names collide. The model sees only the index and reads a file's body with `read_file` when it looks relevant.
+
+### AUTOTASK.md
+
+Free-form instructions, no frontmatter: conventions, commands to run, things not to touch.
+
+```markdown
+- Run `pytest -q` before finishing.
+- Only edit files under `tests/`; never modify `src/`.
+```
+
+### Skills
+
+A skill is a reusable playbook. The directory name must match `name` (lowercase letters, digits, `-`, `_`; up to 40 characters). Descriptions are cut at 120 characters.
+
+```markdown
+---
+name: release
+description: Steps to cut and publish a release
+---
+1. Run the tests.
+2. Update the changelog.
+3. Tag and push.
+```
+
+### Memory
+
+A memory is one persistent fact. The file name must match `name` (same characters; up to 60). `type` is required and should be `user`, `feedback`, `project` or `reference`. Descriptions are cut at 150 characters.
+
+```markdown
+---
+name: staging-db
+description: Staging database is reset every Monday
+type: project
+---
+Do not store test fixtures there; load them from `fixtures/`.
+```
+
+You can write these files yourself. The agent is also prompted to add skills and memories when it learns something reusable, so review them from time to time. New files take effect on the next run.
 
 See [design.md](design.md) for the architecture.
 

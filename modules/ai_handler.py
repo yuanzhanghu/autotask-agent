@@ -232,6 +232,13 @@ class AIHandler:
                 "- `memory_index`: persistent facts (user, feedback, project, reference). "
                 "Read a body when its description looks relevant. "
                 "When you learn something surprising or non-obvious that future sessions should know, capture it as a memory.\n"
+                f"Where to save them (`<root>` is `{os.path.expanduser('~/.autotask')}` for what applies to every project; otherwise the nearest "
+                "existing `.autotask/` in workdir or its parents below the home directory, else create `<workdir>/.autotask`):\n"
+                "- Skill: `<root>/skills/<name>/SKILL.md`. Memory: `<root>/memory/<name>.md`.\n"
+                "- Both start with frontmatter between `---` lines: `name` (same as the skill directory or memory file name; "
+                "lowercase letters, digits, `-`, `_`; max 40 characters for skills, 60 for memories) and a one-line `description` "
+                "(max 120 characters for skills, 150 for memories). Memories also need `type`: user, feedback, project or reference.\n"
+                "Update an existing entry rather than adding a near-duplicate. Changes load on the next run.\n"
                 f"\nProject configs: {context_json}"
             ),
         })
