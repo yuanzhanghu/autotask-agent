@@ -2,6 +2,20 @@
 
 A command-line agent harness for any OpenAI-compatible chat completions API. Give it a task; it calls the model, runs the tools the model asks for, and repeats until the model stops requesting tools.
 
+## Contents
+
+- [Warning](#warning)
+- [Install](#install)
+- [Usage](#usage)
+- [Providers](#providers)
+  - [OpenRouter](#openrouter)
+  - [OpenCode Go](#opencode-go)
+  - [Other endpoints](#other-endpoints)
+- [Environment variables](#environment-variables)
+- [Tools](#tools)
+- [Agents](#agents)
+- [License](#license)
+
 ## Warning
 
 The agent runs shell commands and edits files **without asking for confirmation**. The built-in command blocklist only catches a few obvious mistakes and is not a sandbox. Run it in a container, a VM or a directory you can afford to lose.
@@ -42,6 +56,43 @@ Run it from the repository root: tools are loaded from the relative `tools/` dir
 | `--log-file PATH` | Log file (default: `logs.txt`) |
 
 Logs contain full prompts and tool output, so check them before sharing.
+
+## Providers
+
+Any OpenAI-compatible endpoint works. Set the key, base URL and model name for the one you use.
+
+### OpenRouter
+
+This is the default endpoint, so `AI_BASE_URL` can be omitted.
+
+```bash
+export AI_API_KEY=your-openrouter-key
+export AI_BASE_URL=https://openrouter.ai/api/v1
+export AI_MODEL_NAME=z-ai/glm-5.3-flash
+```
+
+Model names use the `vendor/model` form listed at [openrouter.ai/models](https://openrouter.ai/models). To restrict which upstream providers serve the model, set `AI_PROVIDER` to a comma-separated list of provider slugs. They are tried in order, with no fallback to providers outside the list.
+
+### OpenCode Go
+
+```bash
+export AI_API_KEY=your-opencode-key
+export AI_BASE_URL=https://opencode.ai/inference/go/openai/v1
+export AI_MODEL_NAME=kimi-k3.2-flash
+```
+
+Model names have no vendor prefix. OpenCode Go rejects requests without an `x-opencode-session` header; the agent adds it automatically when the base URL contains `opencode.ai`.
+
+### Other endpoints
+
+| Provider | `AI_BASE_URL` |
+|---|---|
+| DeepSeek | `https://api.deepseek.com` |
+| MiniMax (China) | `https://api.minimaxi.com/v1` |
+| Z.ai coding plan | `https://api.z.ai/api/coding/paas/v4` |
+| Volcano Ark coding plan | `https://ark.cn-beijing.volces.com/api/coding/v3` |
+
+Use the model names from the provider's own documentation.
 
 ## Environment variables
 
