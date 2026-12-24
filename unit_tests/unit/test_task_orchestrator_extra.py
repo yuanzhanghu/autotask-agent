@@ -222,13 +222,13 @@ class TestReadInteractiveInput(unittest.TestCase):
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')
-    def test_input_keyboardinterrupt_returns_none(self, tl_cls, ai_cls):
+    def test_input_keyboardinterrupt_drops_line(self, tl_cls, ai_cls):
         tl = Mock(); tl.load_all_tools = Mock(); tl.get_tool_schemas = Mock(return_value=[])
         tl_cls.return_value = tl
         orch = TaskOrchestrator('k', 'm', 'http://x')
         with patch('builtins.input', side_effect=KeyboardInterrupt()), \
              patch.object(sys.stdin, 'isatty', return_value=False):
-            self.assertIsNone(orch._read_interactive_input('> '))
+            self.assertEqual(orch._read_interactive_input('> '), '')
 
     @patch('modules.task_orchestrator.AIHandler')
     @patch('modules.task_orchestrator.ToolLoader')

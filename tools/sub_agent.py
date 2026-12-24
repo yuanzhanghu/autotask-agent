@@ -150,7 +150,7 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
             logger.error(error_msg)
         if orchestrator is not None:
             orchestrator._cleanup(success=False)
-        return {'status': 'error', 'message': error_msg}
+        raise  # stop the parent agent too
     except Exception as e:
         error_msg = f"Sub-agent execution failed: {str(e)}"
         if logger:

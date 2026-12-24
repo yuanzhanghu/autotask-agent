@@ -17,6 +17,7 @@ class ToolExecutor:
         if logger_instance is None:
             raise ValueError("logger_instance is required for ToolExecutor")
         self.logger = logger_instance
+        self.ui = None  # ConsoleUI in interactive mode
         if tool_loader is None:
             tool_loader = ToolLoader()
             try:
@@ -194,6 +195,8 @@ class ToolExecutor:
         outputs: List[Dict[str, Any]] = []
 
         for call in merged_calls:
+            if self.ui:
+                self.ui.tool_start(call)
             try:
                 # Prepare context for tool execution
                 context = {
@@ -208,6 +211,8 @@ class ToolExecutor:
                 if not tool_func:
                     raise ValueError(f"Unknown tool type: {call.type}")
                 output = tool_func(call.args, context)
+                if self.ui:
+                    self.ui.tool_end(call, output)
                 # Image-producing tools (e.g. view_image) return a reserved
                 # `__image_parts__` list. Pull it out before serializing so the
                 # base64 never lands in the text-only tool message (or the byte
@@ -233,6 +238,8 @@ class ToolExecutor:
             except Exception as e:
                 self.logger.error(f'Error executing tool {call.type} id={call.id}: {str(e)}')
                 error_output = {"status": "error", "message": str(e)}
+                if self.ui:
+                    self.ui.tool_end(call, error_output)
                 outputs.append({
                     'tool_call_id': call.id,
                     'output': json.dumps(error_output)

@@ -1,6 +1,8 @@
+import re
 import signal
 import sys
 import json
+import time
 from typing import Dict, Any, Optional, List
 from modules.ai_handler import AIHandler, ToolCall, CONTEXT_BUDGET_TOKENS
 from modules.tool_executor import ToolExecutor
@@ -8,6 +10,7 @@ from modules.agent_loader import load_agent
 from modules.tool_loader import ToolLoader
 from modules.skill_loader import SkillLoader
 from modules.memory_loader import MemoryLoader
+from modules.console_ui import ConsoleUI
 from modules.logger import OrchestratorLogger, log_task_start, log_task_end
 import readline
 import os
@@ -16,6 +19,16 @@ import os
 # view_image tool is stripped for these so a text-only model is never offered a
 # tool whose injected image_url part the provider would reject.
 VISION_UNSUPPORTED_MODELS = ("glm", "deepseek")
+
+
+INTERACTIVE_HELP = """Commands:
+  /help  Show this help
+  /new   Clear the conversation and start again
+  /exit  Quit (also: exit, Ctrl+D)
+
+Ctrl+C stops the current work, or clears the input line when idle.
+Full details are in the log file (--log-file, default logs.txt).
+"""
 
 
 def model_supports_vision(model: str) -> bool:
@@ -180,8 +193,12 @@ class TaskOrchestrator:
 
     def enter_interactive(self):
         """Enter interactive command mode after task completion."""
-        print('Interactive mode:')
-        print('')
+        print(f'Model: {self.ai_handler.model}  Agent: {self.agent_name}')
+        print(f'Workdir: {self.workdir}')
+        print('Type /help for commands.\n')
+        ui = ConsoleUI(self.workdir)
+        self.ai_handler.on_text = ui.text
+        self.tool_executor.ui = ui
         import os
         history_file = '.autotask_history'
         try:
@@ -190,6 +207,8 @@ class TaskOrchestrator:
         except Exception as e:
             self.logger.warning(f'Failed to load history file: {e}')
         readline.set_history_length(5000)
+        # Python turns this off; without it each line of a paste is sent on its own
+        readline.parse_and_bind('set enable-bracketed-paste on')
         # Disable readline auto-history so our explicit dedup/add/write below
         # owns persistence. Otherwise the typed line is added to in-memory
         # history before our code runs, making our "is this a duplicate of the
@@ -221,6 +240,21 @@ class TaskOrchestrator:
                         readline.write_history_file(history_file)
                 except:
                     pass
+                command = msg.strip()
+                if command in ('/exit', 'exit'):
+                    sys.exit(0)
+                if command == '/new':
+                    self._reset_conversation()
+                    continue
+                if command == '/help' or re.fullmatch(r'/[a-z]+', command):
+                    if command != '/help':
+                        print(f'Unknown command: {command}')
+                    print(INTERACTIVE_HELP)
+                    continue
+                started = time.time()
+                self.interrupted = False  # Ctrl+C at the prompt also sets it
+                self.ai_handler.close_open_tool_calls()
+                ui.thinking()
                 tool_calls = self.handle_turn(msg)
                 while tool_calls and not self.interrupted:
                     try:
@@ -233,15 +267,20 @@ class TaskOrchestrator:
                             self._cleanup()
                             sys.exit(0)
                         else:
+                            ui.thinking()
                             tool_calls = self.handle_turn('')
                     except KeyboardInterrupt:
                         self.logger.info('Interrupted during tool execution. Returning to prompt.')
                         self.interrupted = True
                         break
+                if self.interrupted:
+                    ui.interrupted()
+                else:
+                    ui.turn_end(time.time() - started, self.ai_handler.get_context_tokens())
                 self.interrupted = False
-                print("=" * 80 + '\n')
             except KeyboardInterrupt:
                 self.logger.info('Interrupted during input or handle_turn. Returning to prompt.')
+                ui.interrupted()
                 self.interrupted = False
                 continue
             except Exception as e:
@@ -276,6 +315,7 @@ class TaskOrchestrator:
                 return None
             return line
         except KeyboardInterrupt:
-            return None
+            print()
+            return ''  # drop the typed line, keep the conversation
         except EOFError:
             sys.exit(0)

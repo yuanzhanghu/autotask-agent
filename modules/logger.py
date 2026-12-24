@@ -5,7 +5,7 @@ from typing import Optional
 class OrchestratorLogger:
     """Logger instance bound to a specific orchestrator."""
     
-    def __init__(self, name: str = 'autotask', log_file: Optional[str] = None, file_level: str = 'DEBUG', console_output: bool = True):
+    def __init__(self, name: str = 'autotask', log_file: Optional[str] = None, file_level: str = 'DEBUG', console_output: bool = True, quiet_console: bool = False):
         """
         Initialize a logger instance for an orchestrator.
         
@@ -14,6 +14,7 @@ class OrchestratorLogger:
             log_file: Optional log file path
             file_level: Logging level for file handler (default: 'DEBUG')
             console_output: Whether to output logs to console (default: True)
+            quiet_console: Show only warnings and errors on the console, without the log prefix
         """
         self.logger = logging.getLogger(f'autotask.{name}')
         self.logger.setLevel(logging.DEBUG)
@@ -25,6 +26,10 @@ class OrchestratorLogger:
                 console_handler = logging.StreamHandler()
                 console_handler.setLevel(logging.INFO)
                 formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+                if quiet_console:
+                    console_handler.setLevel(logging.WARNING)
+                    # \r overwrites the interactive "Thinking..." indicator
+                    formatter = logging.Formatter('\r%(levelname)s: %(message)s')
                 console_handler.setFormatter(formatter)
                 self.logger.addHandler(console_handler)
             

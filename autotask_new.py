@@ -43,7 +43,7 @@ def main():
     if args.sudo:
         sudo_password = getpass.getpass(prompt='Enter sudo password: ')
     # Create logger instance with file logging
-    logger = OrchestratorLogger(name='autotask', log_file=args.log_file)
+    logger = OrchestratorLogger(name='autotask', log_file=args.log_file, quiet_console=args.interactive)
     logger.info(f"Model: {model}, Base URL: {base_url}")
     # Resolve workdir to absolute path
     workdir = os.path.abspath(args.workdir)

@@ -19,7 +19,7 @@ BLACKLIST_PATTERNS = [
     for p in (
         r'\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+/(\s|$)',     # rm -rf /
         r'\bmkfs',                                       # format a filesystem
-        r'>\s*/dev/',                                    # clobber a device node
+        r'>\s*/dev/(?!null(?![\w./-]))',                 # clobber a device node (/dev/null is fine)
         r'\bkill\s+(-[\w]+\s+)*-1\b',                    # kill -1 / kill -9 -1 (every signalable proc)
         r'\bpkill\b[^\n]*\s-u\b',                        # pkill -u <user>
         r'\bkillall\b',                                  # killall <name>
@@ -123,7 +123,7 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         )
         try:
             stdout, stderr = proc.communicate(timeout=COMMAND_TIMEOUT)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, KeyboardInterrupt) as e:
             try:
                 pgid = os.getpgid(proc.pid)
                 # Guard: os.killpg(pgid) == kill(-pgid); pgid<=1 would become
@@ -141,6 +141,8 @@ def execute(args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
                 proc.wait(timeout=10)
             except Exception:
                 pass
+            if isinstance(e, KeyboardInterrupt):
+                raise
             return {"status": "error", "message": f"Command timed out ({COMMAND_TIMEOUT}); process group killed"}
 
         def truncate_output(text: str) -> str:

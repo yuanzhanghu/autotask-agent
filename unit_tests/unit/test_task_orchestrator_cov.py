@@ -82,7 +82,7 @@ class TestReadInteractiveInput(unittest.TestCase):
 
     @patch('modules.task_orchestrator.ToolLoader')
     def test_read_interactive_input_keyboard_interrupt(self, mock_tool_loader_cls):
-        """Lines 282-290: KeyboardInterrupt on input -> returns None."""
+        """Lines 282-290: KeyboardInterrupt on input -> drops the line, returns ''."""
         mock_tool_loader = Mock()
         mock_tool_loader.load_all_tools = Mock()
         mock_tool_loader.get_tool_schemas = Mock(return_value=[])
@@ -94,7 +94,7 @@ class TestReadInteractiveInput(unittest.TestCase):
                     api_key='k', model='m', base_url='http://x',
                     workdir='.', agent='software_developer',
                 )
-                self.assertIsNone(orch._read_interactive_input('> '))
+                self.assertEqual(orch._read_interactive_input('> '), '')
 
     @patch('modules.task_orchestrator.ToolLoader')
     def test_read_interactive_input_esc_returns_none(self, mock_tool_loader_cls):

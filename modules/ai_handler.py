@@ -153,6 +153,7 @@ class AIHandler:
 
         # Store logger instance
         self.logger_instance = logger_instance
+        self.on_text = None  # called with each piece of answer text as it streams
 
         # Parse custom headers from environment variable and parameter
         headers_env = os.getenv('AI_CUSTOM_HEADERS')
@@ -282,6 +283,8 @@ class AIHandler:
                 role = delta.role
             if getattr(delta, "content", None):
                 content_parts.append(delta.content)
+                if self.on_text:
+                    self.on_text(delta.content)
             if getattr(delta, "reasoning_content", None):
                 reasoning_parts.append(delta.reasoning_content)
             rs = getattr(delta, "reasoning", None)
@@ -546,6 +549,22 @@ class AIHandler:
             if self.logger_instance:
                 self.logger_instance.logger.info(f"Attached {len(image_parts)} image(s) to conversation for viewing")
         self.append_context_status()
+
+    def close_open_tool_calls(self):
+        """Answer tool calls left without a result by an interrupt. The API
+        rejects every later request while one is unanswered."""
+        answered = {m.get("tool_call_id") for m in self.input_history if m.get("role") == "tool"}
+        for i in range(len(self.input_history) - 1, -1, -1):
+            calls = self.input_history[i].get("tool_calls")
+            if not calls:
+                continue
+            missing = [tc["id"] for tc in calls if tc["id"] not in answered]
+            self.input_history[i + 1:i + 1] = [{
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": json.dumps({"status": "error", "message": "Interrupted by the user; it may have run partly or completely"}),
+            } for call_id in missing]
+            return
 
     def append_context_status(self):
         """Append a single, replace-in-place [BUDGET] user message reporting

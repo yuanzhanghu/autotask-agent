@@ -199,5 +199,17 @@ class TestShellTool(unittest.TestCase):
         self.assertEqual(r['status'], 'success')
 
 
+class TestDevNull(unittest.TestCase):
+    def test_dev_null_is_allowed(self):
+        for command in ('ls /nonexistent 2>/dev/null; echo ok', 'echo x > /dev/null && echo ok', 'sh -c "echo x >/dev/null"; echo ok'):
+            result = shell_mod.execute({'command': command, 'workdir': '.'}, {})
+            self.assertEqual(result.get('output'), 'ok\n', command)
+
+    def test_other_devices_stay_blocked(self):
+        # Only the pattern is checked: these must never reach a shell
+        for command in ('echo x > /dev/sda', 'echo x >/dev/nullx', 'echo x > /dev/null/../sda', 'a 2>/dev/null; b >/dev/sda'):
+            self.assertTrue(any(p.search(command) for p in shell_mod.BLACKLIST_PATTERNS), command)
+
+
 if __name__ == '__main__':
     unittest.main()

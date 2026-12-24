@@ -39,15 +39,13 @@ class TestExitHandling(unittest.TestCase):
         inst._cleanup.assert_called()
 
     @patch('tools.sub_agent.TaskOrchestrator')
-    def test_keyboard_interrupt_handled(self, MockOrch):
+    def test_keyboard_interrupt_cleans_up_and_stops_parent(self, MockOrch):
         env = {'AI_API_KEY': 'k', 'AI_MODEL_NAME': 'm'}
         inst = MagicMock()
         inst.run_task.side_effect = KeyboardInterrupt()
         MockOrch.return_value = inst
-        with patch.dict(os.environ, env, clear=True):
-            r = execute({'task': 't', 'agent_name': 'a', 'workdir': '/tmp'}, {'logger': Mock()})
-        self.assertEqual(r['status'], 'error')
-        self.assertIn('interrupted', r['message'].lower())
+        with patch.dict(os.environ, env, clear=True), self.assertRaises(KeyboardInterrupt):
+            execute({'task': 't', 'agent_name': 'a', 'workdir': '/tmp'}, {'logger': Mock()})
         inst._cleanup.assert_called()
 
     @patch('tools.sub_agent.TaskOrchestrator')

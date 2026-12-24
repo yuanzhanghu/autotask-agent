@@ -14,10 +14,10 @@ Autotask is a modular system for executing AI-driven software engineering tasks 
 - **Simplified loop**: `handle_turn` (single API) → tools → submit → ctx check → repeat; **no self-check/retries** (max_retries param unused).
 - **Realtime logging**: After each API: `=== Response ID: {id} ===` plus assistant text, reasoning content (if any), reasoning summary (if any), and tool calls list formatted as `tool_name({args})`. Example: `shell({command:'ls',workdir:'.'}), write_file(file_path='design.md'), plan({plan:'1. ...'}), read_file(file_path='...') or None`.
 - **Task cleanup**: `_cleanup(success)` saves last ID, closes DB, exports report, logs task end; on context limit or interruption `success=False`.
-- **Interactive**: ESC/inner KBInt → `_reset_conversation()` (clear history + re-init ctx); outer KBInt → caught and stays in interactive loop (preserves history).
+- **Interactive**: `/new` → `_reset_conversation()` (clear history + re-init ctx). KBInt never clears history: at the prompt it drops the typed line, during work it stops the turn and returns to the prompt.
 - **Export**: Task-only `/tmp/autotask/report.md` (history from oldest to newest as ## USER/ASSISTANT/FUNCTION_CALL(args)/FUNCTION_OUTPUT etc.).
 - **Per-orchestrator logging**: Each `TaskOrchestrator` instance has its own `OrchestratorLogger` for isolated logging. Sub-agents create child loggers.
-Console INFO+ (realtime), file DEBUG+ (full API/tool).
+Console INFO+ (realtime), file DEBUG+ (full API/tool). Interactive mode uses `quiet_console` (WARNING+) and shows progress through `ConsoleUI` instead.
 ## Project Structure
 
 ```
@@ -27,6 +27,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 ├── modules/
 │   ├── __init__.py     # empty
 │   ├── ai_handler.py   # /responses, ToolCall dataclass, realtime log/export MD, get_context_bytes precise, sys policy+configs JSON (exact).
+│   ├── console_ui.py   # ConsoleUI: compact interactive output (tool lines, streamed answer, time/token footer).
 │   ├── logger.py       # Console INFO+/File DEBUG+; `OrchestratorLogger` class for per-instance logging; log_task/tool/api/error (task_end success bool; tool shell/read last-3-lines).
 │   ├── agent_loader.py  # load_agent(name, workdir): parses agents/<name>.md (frontmatter name/tools + system prompt)
 │   ├── task_orchestrator.py # Orchestrates loops; per-instance logger; handle_turn simple; ctx check; _reset_conversation; readline interactive (ESC=\\x1b).
@@ -80,7 +81,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool).
 - **Dynamic tool loading**: Creates `ToolLoader` instance, loads all tools from `tools/` directory, filters by `enabled_tools` list, passes schemas to AIHandler and loader to ToolExecutor.
 - `load_configs()`: Returns dict with `workdir` and optional `autotask_md` (if `AUTOTASK.md` exists in workdir). This dict is JSON‑serialized and sent as initial context.
 - `run_task(task)`: SIGINT handler (set interrupted=True); `log_task_start`; `send_initial_context(configs)`; `tool_calls=handle_turn(task)` → **while tool_calls & !interrupted**: exec tools → submit → ctx_tokens log → **>1,000,000 tokens?** immediate exit with failure (no summary) → `_cleanup(False)` + `exit(0)` → else `handle_turn('')`. **Post-loop: `_cleanup(success=not interrupted)`** (save ID/close/export/log_task_end). If any exception occurs, it is caught by outer `main()` which calls `_cleanup` before exit.
-- `enter_interactive()`: print 'Interactive mode:'; readline history `.autotask_history`; **same init/loop/ctx mgmt** (conclusion + 'next steps'). **ESC/\\x1b/KBInt → None → `_reset_conversation()`** (history=[], prev/last_id=None, re‑send ctx). No task_start/end/export. On context limit, `_cleanup()` (no argument, default `success=False`) and exit.
+- `enter_interactive()`: print model/agent/workdir; attach `ConsoleUI` to `ai_handler.on_text` and `tool_executor.ui`; readline history `.autotask_history`; **same init/loop/ctx mgmt** (conclusion + 'next steps'). Commands `/help`, `/new` (`_reset_conversation()`), `/exit` or `exit` are handled locally. **KBInt**: kills the running shell command, propagates out of sub-agents, and `close_open_tool_calls()` answers the unfinished tool calls before the next message so the API accepts the history. Bracketed paste is on, so a multi-line paste is one message. No task_start/end/export. On context limit, `_cleanup()` (no argument, default `success=False`) and exit.
 - `_cleanup(success=False)`: **if last_id** save; `close()`; `export_thread_to_report()`; `log_task_end(success)`.
 - `_reset_conversation()`: Clears input_history, resets response IDs, reloads configs, re‑sends initial context.
 ### 3. handle_turn(msg, max_retries=3 unused) → List[ToolCall]
@@ -181,12 +182,12 @@ graph TD
     TC? -->|no| EndNormal[normal end: _cleanup(success=True) task-only]
 
     HT[handle_turn] --> Send[send_message_and_run + realtime log ID/Assistant/ToolCalls] --> Meta[metadata sys #not appended] -->|tools?| TC?
-    Interactive[enter_interactive] --> Readline[readline '> ' history .autotask_history ESC=\\x1b/KBInt→reset] -->|None| Reset[_reset_conversation clear+re-init] --> Interactive
+    Interactive[enter_interactive] --> Readline[readline '> ' history .autotask_history] -->|/new| Reset[_reset_conversation clear+re-init] --> Interactive
 ```
 
 ## Interactive (--interactive)
 
-- Same tool/context/loop as task (**context limit exits immediately**). No explicit exit command; press ESC to reset conversation, Ctrl+C to interrupt current operation and return to prompt (preserves conversation).
+- Same tool/context/loop as task (**context limit exits immediately**). `/new` resets the conversation, `/exit` quits, Ctrl+C interrupts the current operation and returns to the prompt (preserves conversation).
 
 ## Tests
 

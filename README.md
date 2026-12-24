@@ -50,6 +50,15 @@ python3 autotask_new.py --workdir /path/to/project --task "Add unit tests for pa
 python3 autotask_new.py --workdir /path/to/project --interactive
 ```
 
+In an interactive session, the screen shows one line per tool call and the answer as it is generated. Full details go to the log file.
+
+| Input | Effect |
+|---|---|
+| `/help` | List the commands |
+| `/new` | Clear the conversation and start again |
+| `/exit`, `exit` or Ctrl+D | Quit |
+| Ctrl+C | Stop the current work, or clear the input line when idle. The conversation is kept |
+
 Run it from the repository root: tools are loaded from the relative `tools/` directory. Use `--workdir` to point it at your project.
 
 | Option | Purpose |
