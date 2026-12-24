@@ -18,6 +18,7 @@ A command-line agent harness for any OpenAI-compatible chat completions API. Giv
   - [AUTOTASK.md](#autotaskmd)
   - [Skills](#skills)
   - [Memory](#memory)
+- [Tests](#tests)
 - [License](#license)
 
 ## Warning
@@ -193,6 +194,15 @@ Do not store test fixtures there; load them from `fixtures/`.
 You can write these files yourself. The agent is also prompted to add skills and memories when it learns something reusable, so review them from time to time. New files take effect on the next run.
 
 See [design.md](design.md) for the architecture.
+
+## Tests
+
+With the virtual environment active:
+
+```bash
+pip install -r requirements-dev.txt
+python3 -m pytest
+```
 
 ## License
 
