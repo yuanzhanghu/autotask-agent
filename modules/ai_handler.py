@@ -195,6 +195,28 @@ class AIHandler:
         # Tools definition
         self.tools = tools if tools is not None else self.DEFAULT_TOOLS.copy()
         self.system_message = system_message if system_message is not None else self.DEFAULT_SYSTEM_MESSAGE
+
+    def supports_images(self) -> Optional[bool]:
+        """Whether the provider's /models listing says the model accepts images.
+        None when it doesn't say: request failed, model not listed, or no
+        modality fields."""
+        try:
+            models = self.client.models.list(
+                timeout=10, extra_headers={"x-opencode-session": self.session_id})
+            for m in models:
+                if m.id != self.model:
+                    continue
+                info = m.model_dump()
+                modalities = ((info.get("architecture") or {}).get("input_modalities")  # OpenRouter
+                              or (info.get("modalities") or {}).get("input"))  # OpenCode
+                if not modalities:
+                    return None
+                return any(x.startswith("image") for x in modalities)
+        except Exception as e:
+            if self.logger_instance:
+                self.logger_instance.logger.debug(f"Model modality lookup failed: {e}")
+        return None
+
     def set_tools(self, tools: List[Dict]):
         """Dynamically update the tools available to the AI."""
         self.tools = tools

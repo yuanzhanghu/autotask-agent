@@ -15,9 +15,9 @@ from modules.logger import OrchestratorLogger, log_task_start, log_task_end
 import readline
 import os
 
-# Substrings of model names that are text-only (no image/vision input). The
-# view_image tool is stripped for these so a text-only model is never offered a
-# tool whose injected image_url part the provider would reject.
+# Fallback for providers whose /models listing doesn't state input modalities:
+# model families assumed text-only. A guess, since both families also have
+# vision models (glm-5.3 is text-only, glm-5.3-flash is not).
 VISION_UNSUPPORTED_MODELS = ("glm", "deepseek")
 
 
@@ -31,9 +31,9 @@ Full details are in the log file (--log-file, default logs.txt).
 """
 
 
-def model_supports_vision(model: str) -> bool:
-    """Whether the configured model can accept image input, inferred from the
-    model name against VISION_UNSUPPORTED_MODELS."""
+def guess_vision_from_name(model: str) -> bool:
+    """Guess from the model name whether it accepts image input. Only for when
+    AIHandler.supports_images() returns None."""
     name = (model or "").lower()
     return not any(s in name for s in VISION_UNSUPPORTED_MODELS)
 
@@ -74,18 +74,23 @@ class TaskOrchestrator:
         # Get tool schemas for enabled tools
         tool_schemas = self.tool_loader.get_tool_schemas(enabled_tools)
 
-        # Strip view_image when the model can't see images, so a text-only model
-        # is never offered a tool whose injected image would be rejected.
-        if not model_supports_vision(model):
-            before = len(tool_schemas)
-            tool_schemas = [t for t in tool_schemas if t.get("function", {}).get("name") != "view_image"]
-            if len(tool_schemas) != before:
-                self.logger.info(f"Model '{model}' is text-only; view_image tool disabled.")
-
         # Create AIHandler with dynamic tools and system prompt
         self.ai_handler = AIHandler(api_key, model, base_url, provider=provider,
                                     tools=tool_schemas, system_message=system_prompt, logger_instance=self.logger,
                                     thinking_enabled=thinking_enabled)
+
+        # Strip view_image when the model can't see images, so a text-only model
+        # is never offered a tool whose injected image would be rejected.
+        if any(t.get("function", {}).get("name") == "view_image" for t in tool_schemas):
+            vision = self.ai_handler.supports_images()
+            source = "provider model list"
+            if vision is None:
+                vision = guess_vision_from_name(model)
+                source = "guess from model name"
+            if not vision:
+                self.ai_handler.set_tools([t for t in tool_schemas if t.get("function", {}).get("name") != "view_image"])
+                self.logger.info(f"Model '{model}' is text-only ({source}); view_image tool disabled.")
+
         # Create ToolExecutor with tool_loader and workdir
         self.tool_executor = ToolExecutor(tool_loader=self.tool_loader,
                                           workdir=self.workdir,
