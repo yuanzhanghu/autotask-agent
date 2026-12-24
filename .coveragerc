@@ -1,0 +1,29 @@
+[run]
+branch = False
+source = .
+omit =
+    venv/*
+    .venv/*
+    build/*
+    dist/*
+    bak/*
+    run/*
+    command_line_tools/*
+    __pycache__/*
+    */__pycache__/*
+    .pytest_cache/*
+    unit_tests/*
+    conftest.py
+    test_timeout_fix.py
+    setup.py
+    */site-packages/*
+
+[report]
+exclude_lines =
+    pragma: no cover
+    raise NotImplementedError
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+    \.\.\.
+show_missing = True
+skip_covered = False
