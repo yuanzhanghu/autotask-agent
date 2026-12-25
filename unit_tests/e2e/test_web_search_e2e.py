@@ -123,8 +123,9 @@ class TestWebSearchE2E:
         
         assert result['status'] == 'success'
 
+    @patch('tools.web_search.httpx.post', side_effect=OSError('offline'))
     @patch('tools.web_search.DDGS')
-    def test_error_handling_network_failure(self, mock_ddgs_class, mock_context):
+    def test_error_handling_network_failure(self, mock_ddgs_class, _post, mock_context):
         """Test error handling for network failures in search."""
         mock_ddgs = Mock()
         mock_ddgs.__enter__ = Mock(return_value=mock_ddgs)

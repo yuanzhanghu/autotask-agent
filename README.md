@@ -131,7 +131,7 @@ Use the model names from the provider's own documentation.
 | `write_file` | Write a whole file or replace a line range |
 | `plan` | Record the current plan |
 | `view_image` | Show an image to a vision-capable model |
-| `web_search` | Search the web or fetch a page |
+| `web_search` | Search the web or fetch a page. Searches go to public search engines; if they return nothing, the query is sent to [Exa](https://exa.ai/mcp), which needs no key but has a rate limit |
 | `sub_agent` | Delegate a task to another agent |
 
 To add a tool, put a file in `tools/` that exports `TOOL_SCHEMA` and `execute(args, context)`.
