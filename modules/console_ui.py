@@ -99,6 +99,10 @@ class ConsoleUI:
         self._start_line()
         self._write(f'[{seconds:.0f}s, {tokens / 1000:.1f}k tokens]\n\n')
 
+    def notice(self, text):
+        self._start_line()
+        self._write(text + '\n')
+
     def interrupted(self):
         self._start_line()
         self._write('Interrupted.\n\n')

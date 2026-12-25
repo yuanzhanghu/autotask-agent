@@ -56,8 +56,11 @@ In an interactive session, the screen shows one line per tool call and the answe
 |---|---|
 | `/help` | List the commands |
 | `/new` | Clear the conversation and start again |
+| `/compact` | Replace the conversation with a summary written by the model |
 | `/exit`, `exit` or Ctrl+D | Quit |
 | Ctrl+C | Stop the current work, or clear the input line when idle. The conversation is kept |
+
+When an answer finishes and the conversation is at 400,000 tokens or more, it is compacted automatically before your next message. A turn or `--task` run still in progress is compacted only at 800,000 tokens, and stopped if it passes 1,000,000 anyway. Your own messages and the latest answer are kept word for word; tool results and the model's earlier messages are replaced by the summary, and stay readable in the log file. With a model whose context window is under 400,000 tokens, use `/compact` yourself before it fills up: writing the summary needs the whole conversation to fit.
 
 Run it from the repository root: tools are loaded from the relative `tools/` directory. Use `--workdir` to point it at your project.
 

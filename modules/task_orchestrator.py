@@ -4,7 +4,7 @@ import sys
 import json
 import time
 from typing import Dict, Any, Optional, List
-from modules.ai_handler import AIHandler, ToolCall, CONTEXT_BUDGET_TOKENS
+from modules.ai_handler import AIHandler, ToolCall, CONTEXT_BUDGET_TOKENS, COMPACT_TOKENS, MID_TURN_COMPACT_TOKENS
 from modules.tool_executor import ToolExecutor
 from modules.agent_loader import load_agent
 from modules.tool_loader import ToolLoader
@@ -29,9 +29,10 @@ INTERACTIVE_NOTE = (
 )
 
 INTERACTIVE_HELP = """Commands:
-  /help  Show this help
-  /new   Clear the conversation and start again
-  /exit  Quit (also: exit, Ctrl+D)
+  /help     Show this help
+  /new      Clear the conversation and start again
+  /compact  Replace the conversation with a summary (automatic after a turn that ends at 400k tokens or more)
+  /exit     Quit (also: exit, Ctrl+D)
 
 Ctrl+C stops the current work, or clears the input line when idle.
 Full details are in the log file (--log-file, default logs.txt).
@@ -194,6 +195,8 @@ class TaskOrchestrator:
 
     def handle_turn(self, msg: str) -> List[ToolCall]:
         ai = self.ai_handler
+        if not msg and ai.get_context_tokens() >= MID_TURN_COMPACT_TOKENS:
+            ai.compact(mid_turn=True)
         tool_calls = ai.send_message_and_run(msg)
         main_id = ai.last_response_id
         if main_id:
@@ -210,6 +213,7 @@ class TaskOrchestrator:
         print('Type /help for commands.\n')
         ui = ConsoleUI(self.workdir)
         self.ai_handler.on_text = ui.text
+        self.ai_handler.on_notice = ui.notice
         self.tool_executor.ui = ui
         import os
         history_file = '.autotask_history'
@@ -259,6 +263,12 @@ class TaskOrchestrator:
                 if command == '/new':
                     self._reset_conversation()
                     continue
+                if command == '/compact':
+                    if len(self.ai_handler.input_history) > 2:  # more than system prompt and config
+                        self.ai_handler.compact()
+                    else:
+                        print('Nothing to compact.')
+                    continue
                 if command == '/help' or re.fullmatch(r'/[a-z]+', command):
                     if command != '/help':
                         print(f'Unknown command: {command}')
@@ -289,7 +299,10 @@ class TaskOrchestrator:
                 if self.interrupted:
                     ui.interrupted()
                 else:
-                    ui.turn_end(time.time() - started, self.ai_handler.get_context_tokens())
+                    context_tokens = self.ai_handler.get_context_tokens()
+                    ui.turn_end(time.time() - started, context_tokens)
+                    if context_tokens >= COMPACT_TOKENS and self.ai_handler.final_answer():
+                        self.ai_handler.compact()
                 self.interrupted = False
             except KeyboardInterrupt:
                 self.logger.info('Interrupted during input or handle_turn. Returning to prompt.')

@@ -10,11 +10,11 @@ Autotask is a modular system for executing AI-driven software engineering tasks 
 - **Agent definitions**: each agent file sets its system prompt and tool list. Shipped agents: `task_decomposer` (CLI default) and `software_developer` (fallback).
 - **Safety-first tools**: shell (blacklist/900s/10000-char output, start and end kept), read_file (<100KB, line-number prefixed), write_file (batch/merge per file, full & range replacements), **plan** (kept in the transcript only).
 - **Batch file modifications**: write_file operations are accumulated per file and merged before execution (fulls and ranges).
-- **Context mgmt**: >1,000,000 **tokens** (provider-reported `prompt_tokens`, with a ~4 bytes/token fallback) → immediate exit with failure (no summary generated).
+- **Context mgmt**: >1,000,000 **tokens** (provider-reported `prompt_tokens`, with a ~4 bytes/token fallback) → immediate exit with failure (no summary generated). Interactive mode compacts the conversation into a summary when a turn ends at >=400,000 tokens, before the next user message. A turn still in progress, in any mode, is compacted only at >=800,000 tokens, to keep it from reaching the hard stop.
 - **Simplified loop**: `handle_turn` (single API) → tools → submit → ctx check → repeat; **no self-check/retries** (max_retries param unused).
 - **Realtime logging**: After each API: `=== Response ID: {id} ===` plus assistant text, reasoning content (if any), reasoning summary (if any), and tool calls list formatted as `tool_name({args})`. Example: `shell({command:'ls',workdir:'.'}), write_file(file_path='design.md'), plan({plan:'1. ...'}), read_file(file_path='...') or None`.
 - **Task cleanup**: `_cleanup(success)` saves last ID, closes DB, exports report, logs task end; on context limit or interruption `success=False`.
-- **Interactive**: `/new` → `_reset_conversation()` (clear history + re-init ctx). KBInt never clears history: at the prompt it drops the typed line, during work it stops the turn and returns to the prompt.
+- **Interactive**: `/new` → `_reset_conversation()` (clear history + re-init ctx). `/compact` → `compact()`. KBInt never clears history: at the prompt it drops the typed line, during work it stops the turn and returns to the prompt.
 - **Export**: Task-only `/tmp/autotask/report.md` (history from oldest to newest as ## USER/ASSISTANT/FUNCTION_CALL(args)/FUNCTION_OUTPUT etc.).
 - **Per-orchestrator logging**: Each `TaskOrchestrator` instance has its own `OrchestratorLogger` for isolated logging. Sub-agents create child loggers.
 Console INFO+ (realtime), file DEBUG+ (full API/tool). Interactive mode uses `quiet_console` (WARNING+) and shows progress through `ConsoleUI` instead.
@@ -81,7 +81,7 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool). Interactive mode uses `qu
 - **Dynamic tool loading**: Creates `ToolLoader` instance, loads all tools from `tools/` directory, filters by `enabled_tools` list, passes schemas to AIHandler and loader to ToolExecutor.
 - `load_configs()`: Returns dict with `workdir` and optional `autotask_md` (if `AUTOTASK.md` exists in workdir). This dict is JSON‑serialized and sent as initial context.
 - `run_task(task)`: SIGINT handler (set interrupted=True); `log_task_start`; `send_initial_context(configs)`; `tool_calls=handle_turn(task)` → **while tool_calls & !interrupted**: exec tools → submit → ctx_tokens log → **>1,000,000 tokens?** immediate exit with failure (no summary) → `_cleanup(False)` + `exit(0)` → else `handle_turn('')`. **Post-loop: `_cleanup(success=not interrupted)`** (save ID/close/export/log_task_end). If any exception occurs, it is caught by outer `main()` which calls `_cleanup` before exit.
-- `enter_interactive()`: print model/agent/workdir; attach `ConsoleUI` to `ai_handler.on_text` and `tool_executor.ui`; readline history `.autotask_history`; **same init/loop/ctx mgmt** (conclusion + 'next steps'). Commands `/help`, `/new` (`_reset_conversation()`), `/exit` or `exit` are handled locally. **KBInt**: kills the running shell command, propagates out of sub-agents, and `close_open_tool_calls()` answers the unfinished tool calls before the next message so the API accepts the history. Bracketed paste is on, so a multi-line paste is one message. No task_start/end/export. On context limit, `_cleanup()` (no argument, default `success=False`) and exit.
+- `enter_interactive()`: print model/agent/workdir; attach `ConsoleUI` to `ai_handler.on_text` and `tool_executor.ui`; readline history `.autotask_history`; **same init/loop/ctx mgmt** (conclusion + 'next steps'). Commands `/help`, `/new` (`_reset_conversation()`), `/compact`, `/exit` or `exit` are handled locally. **KBInt**: kills the running shell command, propagates out of sub-agents, and `close_open_tool_calls()` answers the unfinished tool calls before the next message so the API accepts the history. Bracketed paste is on, so a multi-line paste is one message. No task_start/end/export. On context limit, `_cleanup()` (no argument, default `success=False`) and exit.
 - `_cleanup(success=False)`: **if last_id** save; `close()`; `export_thread_to_report()`; `log_task_end(success)`.
 - `_reset_conversation()`: Clears input_history, resets response IDs, reloads configs, re‑sends initial context.
 ### 3. handle_turn(msg, max_retries=3 unused) → List[ToolCall]
@@ -101,7 +101,8 @@ Console INFO+ (realtime), file DEBUG+ (full API/tool). Interactive mode uses `qu
 - **Request log**: `_log_request` writes each message to the log once, and settings (model, tools, ...) only when they change, so the log grows with the conversation rather than with its square.
 - `submit_tool_outputs`: append function_call_output (id=out_{call_id}, call_id={call_id}, output=json.dumps str). **Image input**: a tool may return a reserved `__image_parts__` list (OpenAI image_url parts); the executor pops it out of the JSON result (keeping base64 out of the text tool message) and carries it as `image_parts`, which submit_tool_outputs appends as one follow-up `user` message with list `content` so the model can view it. `view_image` is the producer. **Vision check**: TaskOrchestrator removes `view_image` for text-only models. `AIHandler.supports_images()` reads the input modalities from the provider's `/models` listing (OpenRouter `architecture.input_modalities`, OpenCode `modalities.input`); if the provider does not state them, `guess_vision_from_name()` decides (glm/deepseek assumed text-only).
 - `get_context_bytes()`: **len(json.dumps(history, ensure_ascii=False).encode('utf-8'))**.
-- `get_context_tokens()`: provider `prompt_tokens` from the last response (`last_prompt_tokens`), else `get_context_bytes()//4`. Drives the 1000k-token budget.
+- `get_context_tokens()`: provider `prompt_tokens` from the last response (`last_prompt_tokens`), else `get_context_bytes()//4`. Drives compaction (400k after a turn, 800k during one) and the 1000k-token hard stop.
+- `compact()`: asks the model for a summary (same messages and tools as a normal request, to hit the prompt cache), then history = system prompt + config + the user's text messages unchanged + one `[SUMMARY]` user message + the final answer, if the conversation ends with one. A later compaction replaces the earlier summary. No text, a summary cut off by the length limit, a tool call, an API error or Ctrl+C leaves the history as it was. `enter_interactive()` calls it after a turn that ended with an answer (`final_answer()`; not an interrupt or API error) when `get_context_tokens() >= COMPACT_TOKENS`, and for `/compact`. `handle_turn('')` calls `compact(mid_turn=True)` at `MID_TURN_COMPACT_TOKENS`, which covers `--task` runs, sub-agents and long interactive turns; the summary then tells the model to continue instead of waiting for the user. shell_helper does not compact.
 - `export_thread_to_report('/tmp/autotask/report.md')`: history from oldest to newest → ## ROLE\n{content/[no content]/name(args)/output} ---; makedirs.
 - `get_last_assistant_text()`: Returns last assistant message text (currently unused).
 
@@ -188,7 +189,7 @@ graph TD
 
 ## Interactive (--interactive)
 
-- Same tool/context/loop as task (**context limit exits immediately**). `/new` resets the conversation, `/exit` quits, Ctrl+C interrupts the current operation and returns to the prompt (preserves conversation).
+- Same tool/context/loop as task (**context limit exits immediately**; compacts after a turn that ends at >=400k tokens). `/new` resets the conversation, `/compact` compacts it now, `/exit` quits, Ctrl+C interrupts the current operation and returns to the prompt (preserves conversation).
 
 ## Tests
 
@@ -203,12 +204,12 @@ graph TD
 - Agent configuration (custom system prompts and enabled tools).
 - Persistent/fresh (DB configs/plan tool; fresh chains).
 - Resilient interactive (readline/ESC reset; KBInt re-enter).
-- Token-based ctx budget (1000k tokens via provider prompt_tokens; verbose reasoning/token opt policy).
+- Token-based ctx budget (hard stop at 1000k tokens, compaction at 400k after a turn or 800k during one, via provider prompt_tokens; verbose reasoning/token opt policy).
 - Rich logging/report (realtime tool str, MD export task-end).
 
 ## Known Issues/TODOs/Unused
 
-- Hardcoded: report `/tmp/autotask/report.md`, limits (1000k tokens, 100KB read, 900s shell timeout, 10000 shell output chars).
+- Hardcoded: report `/tmp/autotask/report.md`, limits (1000k tokens, compaction at 400k/800k, 100KB read, 900s shell timeout, 10000 shell output chars).
 - CLI options: `--workdir`, `--agent` (default 'task_decomposer'); `--log-file` optional.
 - **No retries/self‑check**; max_retries unused; sync no stream.
 - `response_ids`/`load_previous_response_id`/`migrate_from_json`/`safe_quote_shell`/`get_last_assistant_text` tracked but **unused**.

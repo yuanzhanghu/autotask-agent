@@ -43,6 +43,25 @@ class ToolCall:
 # AIHandler class itself. Hardcoded 1000K.
 CONTEXT_BUDGET_TOKENS = 1_000_000
 
+# When an interactive turn ends at this size or more, the conversation is
+# replaced by a summary (see AIHandler.compact).
+COMPACT_TOKENS = 400_000
+# Work in progress is compacted only here, to keep it from hitting the hard
+# budget. The gap leaves room for one turn's tool output.
+MID_TURN_COMPACT_TOKENS = 800_000
+
+COMPACT_PROMPT = (
+    "The conversation is about to be replaced by a summary you write now. Do not call any tools; reply with the summary only. "
+    "You will continue from it without seeing the tool calls, tool results, images or your earlier messages. "
+    "The user's messages, your final answer and the project config are kept word for word, so don't repeat them. Cover:\n"
+    "1. What has been done, and what the user has decided or corrected.\n"
+    "2. The current state: files created or changed (full paths), running processes, the latest plan with completed steps marked.\n"
+    "3. Facts found that are still needed: exact names, paths, commands, values, error messages, sources.\n"
+    "4. What was tried and failed, and why.\n"
+    "5. What was verified and how, and what has not been verified.\n"
+    "6. What remains to be done, starting with the immediate next step."
+)
+
 
 # HTTP 429s that are a hard quota/billing stop — retrying in place can't clear
 # them, so they must propagate (so you can fail over to another plan/provider).
@@ -147,6 +166,8 @@ class AIHandler:
         # Provider-reported prompt token count from the most recent response;
         # drives the token-based context budget (0 until the first response).
         self.last_prompt_tokens: int = 0
+        self.last_finish_reason: Optional[str] = None
+        self._summary: Optional[Dict[str, Any]] = None  # message left by the last compact()
 
         self.input_history: List[Dict[str, Any]] = []
         self._logged_messages: List[Dict[str, Any]] = []  # history at the last logged request
@@ -156,6 +177,7 @@ class AIHandler:
         # Store logger instance
         self.logger_instance = logger_instance
         self.on_text = None  # called with each piece of answer text as it streams
+        self.on_notice = None  # called with a line to show the user
 
         # Parse custom headers from environment variable and parameter
         headers_env = os.getenv('AI_CUSTOM_HEADERS')
@@ -257,6 +279,8 @@ class AIHandler:
             context_json (str): JSON string containing project configs.
         """
         self.session_id = str(uuid.uuid4())  # new conversation
+        if not self.input_history:
+            self.last_prompt_tokens = 0
         self.input_history.append({"role": "system", "content": self.system_message})
         self.input_history.append({
             "role": "user",
@@ -498,6 +522,7 @@ class AIHandler:
             if not choices:
                 return []
 
+            self.last_finish_reason = choices[0].get("finish_reason")
             assistant_message = choices[0].get("message", {})
             self.input_history.append(assistant_message)
 
@@ -556,6 +581,59 @@ class AIHandler:
             if self.logger_instance:
                 self.logger_instance.logger.error(f"API call failed: {e}")
             return []
+
+    def final_answer(self) -> Optional[Dict[str, Any]]:
+        """The model's answer if the conversation ends with one. None while
+        work is unfinished, which includes a turn ended by an API error."""
+        last = self.input_history[-1] if self.input_history else {}
+        return last if last.get("role") == "assistant" and not last.get("tool_calls") else None
+
+    def compact(self, mid_turn: bool = False) -> bool:
+        """Replace the conversation with a summary written by the model. Keeps
+        the system prompt, project config, the user's messages and the final
+        answer, which the user may be about to reply to, word for word.
+        If no summary comes back, the conversation is left as it was."""
+        self.close_open_tool_calls()
+        history, on_text, answer = self.input_history, self.on_text, self.final_answer()
+        tokens = self.get_context_tokens()
+        self._notice(f"Compacting the conversation ({tokens:,} tokens)...")
+        self.input_history = list(history)
+        self.on_text = None
+        try:
+            # Same messages and tools as a normal request, so the provider's
+            # prompt cache covers them.
+            tool_calls = self.send_message_and_run(COMPACT_PROMPT)
+            reply = self.input_history[-1]
+        finally:
+            self.input_history, self.on_text = history, on_text
+        summary = (reply.get("content") or "").strip() if reply.get("role") == "assistant" else ""
+        if tool_calls or not summary or self.last_finish_reason == "length":
+            self._notice("Compacting failed; the conversation is unchanged.")
+            return False
+        user_messages = [
+            m for m in history[2:]
+            if m.get("role") == "user" and isinstance(m.get("content"), str)
+            and m is not self._summary and not m["content"].startswith(self.BUDGET_TAG)
+        ]
+        self._summary = {
+            "role": "user",
+            "content": (
+                "[SUMMARY] The conversation so far was replaced by the summary below, which you wrote. "
+                "The user's messages above are the originals; the summary says which are already dealt with. "
+                + ("Continue the unfinished work now." if mid_turn else "Wait for the user's next message.")
+                + " Read a file again before editing it.\n\n" + summary
+            ),
+        }
+        self.input_history = history[:2] + user_messages + [self._summary] + ([answer] if answer else [])
+        self.last_prompt_tokens = 0  # unknown until the next response
+        self._notice(f"Compacted to about {self.get_context_tokens():,} tokens.")
+        return True
+
+    def _notice(self, text: str):
+        if self.logger_instance:
+            self.logger_instance.logger.info(text)
+        if self.on_notice:
+            self.on_notice(text)
 
     def submit_tool_outputs(self, tool_outputs: List[Dict[str, Any]]):
         image_parts: List[Dict[str, Any]] = []
